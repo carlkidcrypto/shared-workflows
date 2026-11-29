@@ -1,6 +1,8 @@
 <details>
 <summary>📊 Valgrind Results (click to expand)</summary>
 
+📥 [Download raw Valgrind logs (workflow artifacts)]({{ artifacts_url }})
+
 #### Python 3.11
 ```text
 {{ py3_11 }}
