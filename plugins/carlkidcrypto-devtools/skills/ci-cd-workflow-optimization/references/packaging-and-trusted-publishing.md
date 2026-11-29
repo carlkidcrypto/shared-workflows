@@ -84,13 +84,16 @@ When publishing npm packages from GitHub Actions, implement OIDC Trusted Publish
 ### 4. npm vs PyPI Trusted Publishing Bootstrap Lifecycle
 - **PyPI Model**: PyPI supports *Pending Publishers*, allowing a maintainer to register repository OIDC publishers *before* the package exists on PyPI.
 - **npm Model**: npm does **not** allow configuring trusted publishers for a package until the package has been published at least once.
-- **Bootstrap Sequencing**:
-  1. For initial release of a new package, authenticate via `NPM_TOKEN` (or maintainer local CLI publish `npm publish --access public`).
+- **npm 11+ OIDC-First Precedence & Initial Package Creation (`E404`)**:
+  - When a GitHub Actions job has `id-token: write`, npm 11+ attempts OIDC token exchange first — returning `E404 Not Found - PUT https://registry.npmjs.org/<pkg>` for brand-new unscoped packages that do not yet exist on npm, even if `NPM_TOKEN` is passed (and npm restricts bypass-2FA Granular Access Tokens for initial package creation).
+  - Reusable workflows (`reusable_npm_publish.yml`) never inherit repository secrets automatically; callers needing temporary token fallback must pass `secrets: npm-token: ${{ secrets.NPM_TOKEN }}`.
+- **Zero-Build Bootstrap Sequencing**:
+  1. Download the already-compiled `.tgz` tarball from the CI run (`gh run download <run-id> --repo <owner/repo> -n npm-package`), then have the maintainer run one-time interactive `npm login && npm publish <pkg>-<ver>.tgz --access public` locally (handles 2FA cleanly and creates the package on npmjs.com).
   2. Navigate to `https://www.npmjs.com/package/<pkg>/access` -> **Publishing Access** -> **Trusted Publishers**.
-  3. Add GitHub Actions publisher specifying owner (`carlkidcrypto`), repository, workflow filename (`publish_npm.yml` or `build_and_publish_to_npm.yml`), and environment.
-  4. Subsequent releases publish seamlessly via OIDC token exchange without static secrets.
+  3. Add GitHub Actions publisher specifying owner (`carlkidcrypto`), repository, and workflow filename (`publish_npm.yml` or `build_and_publish_to_npm.yml`). **Leave `Environment name` blank** unless the reusable workflow job explicitly declares `environment:` (otherwise OIDC token claims will mismatch).
+  4. Delete `NPM_TOKEN` from repository secrets, and validate OIDC end-to-end by publishing a prerelease (e.g., `vYYYY.M.Db0` -> `--tag next`, leaving stable `latest` untouched).
 
-### 5. Idempotent Registry Pre-Check
+### 5. Idempotent Registry Pre-Check & Multi-Core / `ccache` Acceleration
 - npm is an immutable registry; attempting to re-publish an already-published version fails with `E404` or `E403`.
 - To allow safe workflow re-runs or dispatch testing without failing pipelines, pre-check version existence before publishing:
   ```bash
@@ -101,6 +104,9 @@ When publishing npm packages from GitHub Actions, implement OIDC Trusted Publish
     exit 0
   fi
   ```
+- **Automatic Multi-Core & Optional `ccache` (`reusable_npm_publish.yml` >= `f1f9056`)**:
+  - `reusable_npm_publish.yml` automatically exports `JOBS=max`, `npm_config_jobs=max`, `MAKEFLAGS=-j$(nproc)`, and `CMAKE_BUILD_PARALLEL_LEVEL=$(nproc)` to `$GITHUB_ENV` for all consumer repos.
+  - Native C/C++ (`node-gyp`) repos with large translation units (e.g., `sqlite3.c`, SWIG wrappers) can pass `enable-ccache: true` to cache compiled `.o` files across runs via `actions/cache`.
 
 ---
 

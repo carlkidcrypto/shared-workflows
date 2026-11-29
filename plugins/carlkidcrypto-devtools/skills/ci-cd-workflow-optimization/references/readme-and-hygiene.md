@@ -4,14 +4,20 @@ This guide covers `README.rst` badge and syntax conventions, public-repository P
 
 ---
 
-## 1. `README.rst` & `style=flat-square` 4-Row Badge Standard
+## 1. `README.rst` Per-Ecosystem Badge Grouping & Multi-Language Docs Standard
 
-- **Format & Validation**: Ecosystem READMEs use reStructuredText (`README.rst`), validated strictly with `rst2html --strict` (zero warnings or errors) and HTTP-200 badge/image checks (no `not found`, `missing`, or `invalid` SVG responses).
-- **4-Row Badge Grouping (`style=flat-square`)**: Organize badges into 4 logical rows using `style=flat-square`:
-  1. **Row 1 — Build / Tests / Docs**: GitHub Actions workflow status badges (CI, multi-OS tests, Sphinx/ReadTheDocs documentation).
-  2. **Row 2 — Quality & Security**: Codecov coverage, SonarCloud Quality Gate / Maintainability / Security, and CodeQL status.
-  3. **Row 3 — Registries**: Published package registry version badges (PyPI, npm, NuGet, Docker/GHCR, Homebrew, WinGet).
-  4. **Row 4 — Registry-Tied Downloads**: Download count badges tied directly to package registries (e.g., PyPI downloads, npm downloads, NuGet downloads). **Drop `img.shields.io/github/downloads/...` badges** where package downloads are tracked via registries.
+- **Format & Validation**: Ecosystem READMEs use reStructuredText (`README.rst`), validated with `docutils --halt=2` / `rst2html --strict` and live HTTP-200 SVG checks (use `curl -sS` on macOS rather than system Python `urllib.request`, which lacks bundled CA certs). Never add a version badge for a registry that returns `package not found` (e.g., WinGet prior to `microsoft/winget-pkgs` submission — show the `WinGet Distributions` workflow status badge only).
+- **Per-Ecosystem Grouped Badge Rows (`style=flat-square`)**: Group each distribution ecosystem's **published version**, **download stats**, and **workflow status** side-by-side on its own row:
+  1. **Row 1 — Build / Tests / Docs**: GitHub Actions workflow status badges (CI, multi-OS tests, formatters, Sphinx documentation).
+  2. **Row 2 — Quality & Security**: Codecov coverage, SonarCloud Quality Gate / Security / Maintainability, and CodeQL status.
+  3. **Distribution Rows (one row per active ecosystem)**:
+     - **PyPI / TestPyPI**: `|PyPI Version| |PyPI Downloads| |PyPI Distributions| |TestPyPI Version| |TestPyPI Distributions|`
+     - **npm**: `|npm Version| |npm Downloads| |npm Distributions|`
+     - **NuGet**: `|NuGet Version| |NuGet Downloads| |NuGet Distributions|`
+     - **Go / WinGet / Desktop**: `|Go Version|` (`github/go-mod/go-version/...`), `|Go Distributions|`, `|WinGet Distributions|`, `|Desktop Downloads|` (`github/downloads/<owner>/<repo>/total` for repos shipping standalone Desktop installers), `|Desktop Distributions|`
+  4. **Meta / License Row**: Python/Node versions and License.
+- **Multi-Language Install & Quick-Start Standard**: Repositories publishing 4-language SWIG bindings (`purpleair_api`, `purpleair_data_logger`, `ezsnmp_data_logger`) must include copy-pasteable install commands (`pip`, `npm`, `dotnet add package`, `go get`) and minimal quick-start snippets for all 4 languages in `README.rst`.
+- **AI Disclaimer Footer Placement**: Keep any AI-generated disclaimer footer at the very bottom of `README.rst` (never above feature sections such as Matter, Tests, or Documentation).
 
 ---
 
