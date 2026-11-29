@@ -1,8 +1,9 @@
 ---
 name: Strip Valgrind Report
 description: >-
-  Extract trailing summary lines from a Valgrind memcheck log into a compact
-  stripped log file suitable for PR comments.
+  Extract LEAK SUMMARY and ERROR SUMMARY lines (plus optional native leak-check
+  verdict) from a Valgrind memcheck log into a compact stripped log file
+  suitable for PR comments.
 
 inputs:
   input-file:
@@ -12,9 +13,20 @@ inputs:
     description: Path to write the stripped summary .log file
     required: true
   tail-lines:
-    description: Number of trailing lines to keep from the Valgrind report
+    description: >-
+      Fallback number of trailing lines to keep when LEAK SUMMARY is absent
     required: false
-    default: '5'
+    default: '15'
+  verdict:
+    description: Optional pre-computed leak-check pass/fail verdict line
+    required: false
+    default: ''
+  check-script:
+    description: >-
+      Optional path to check_valgrind_leaks.py to compute and prepend a native
+      leak-check verdict line
+    required: false
+    default: ''
 
 runs:
   using: composite
@@ -25,8 +37,18 @@ runs:
         VALGRIND_INPUT: ${{ inputs.input-file }}
         VALGRIND_OUTPUT: ${{ inputs.output-file }}
         VALGRIND_TAIL_LINES: ${{ inputs.tail-lines }}
+        VALGRIND_VERDICT: ${{ inputs.verdict }}
+        VALGRIND_CHECK_SCRIPT: ${{ inputs.check-script }}
       run: |
-        python3 "${{ github.action_path }}/strip_valgrind.py" \
-          --input "$VALGRIND_INPUT" \
-          --output "$VALGRIND_OUTPUT" \
+        args=(
+          --input "$VALGRIND_INPUT"
+          --output "$VALGRIND_OUTPUT"
           --tail-lines "$VALGRIND_TAIL_LINES"
+        )
+        if [ -n "$VALGRIND_VERDICT" ]; then
+          args+=(--verdict "$VALGRIND_VERDICT")
+        fi
+        if [ -n "$VALGRIND_CHECK_SCRIPT" ]; then
+          args+=(--check-script "$VALGRIND_CHECK_SCRIPT")
+        fi
+        python3 "${{ github.action_path }}/strip_valgrind.py" "${args[@]}"

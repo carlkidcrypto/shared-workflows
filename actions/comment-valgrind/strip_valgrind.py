@@ -1,24 +1,54 @@
 #!/usr/bin/env python3
-"""Extract trailing Valgrind summary lines into a compact stripped log file."""
+"""Extract Valgrind LEAK SUMMARY + ERROR SUMMARY lines into a compact stripped log."""
 
 from __future__ import annotations
 
 import argparse
+import subprocess
+import sys
 from pathlib import Path
+
+
+def _extract_summary_lines(lines: list[str], tail_lines: int) -> list[str]:
+    """Return lines from the last LEAK SUMMARY header to EOF, or trailing *tail_lines*."""
+    for idx in range(len(lines) - 1, -1, -1):
+        if "LEAK SUMMARY:" in lines[idx]:
+            return lines[idx:]
+    return lines[-tail_lines:] if tail_lines > 0 else []
+
+
+def _run_check_script(check_script: Path, input_path: Path) -> str:
+    """Invoke a leak-check script and return its single-line summary verdict."""
+    proc = subprocess.run(
+        [sys.executable, str(check_script), str(input_path)],
+        text=True,
+        capture_output=True,
+    )
+    output = (proc.stdout or proc.stderr or "").strip()
+    first_line = output.splitlines()[0] if output else ""
+    if proc.returncode == 0:
+        return first_line or "Native leak check: PASS"
+    return first_line or f"Native leak check: FAIL (exit {proc.returncode})"
 
 
 def strip_valgrind_log(
     input_path: Path,
     output_path: Path,
-    tail_lines: int = 5,
+    tail_lines: int = 15,
+    verdict: str = "",
+    check_script: Path | None = None,
 ) -> str:
-    """Read *input_path* and write the last *tail_lines* lines to *output_path*."""
+    """Read *input_path* and write the LEAK SUMMARY + ERROR SUMMARY to *output_path*."""
     try:
         lines = input_path.read_text(encoding="utf-8", errors="replace").splitlines(
             keepends=True
         )
-        selected = lines[-tail_lines:] if tail_lines > 0 else []
-        content = "".join(selected) if selected else "valgrind report empty\n"
+        selected = _extract_summary_lines(lines, tail_lines)
+        body = "".join(selected) if selected else "valgrind report empty\n"
+        resolved_verdict = verdict.strip()
+        if not resolved_verdict and check_script is not None and check_script.is_file():
+            resolved_verdict = _run_check_script(check_script, input_path)
+        content = f"{resolved_verdict}\n{body}" if resolved_verdict else body
     except OSError as exc:
         content = f"valgrind report unavailable: {exc}\n"
 
@@ -29,7 +59,7 @@ def strip_valgrind_log(
 
 def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(
-        description="Strip a Valgrind memcheck report down to its trailing summary."
+        description="Strip a Valgrind memcheck report down to its LEAK SUMMARY and ERROR SUMMARY."
     )
     parser.add_argument(
         "--input", required=True, type=Path, help="Input Valgrind .out file"
@@ -40,11 +70,28 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "--tail-lines",
         type=int,
-        default=5,
-        help="Number of trailing lines to retain (default: 5)",
+        default=15,
+        help="Fallback number of trailing lines when LEAK SUMMARY is absent (default: 15)",
+    )
+    parser.add_argument(
+        "--verdict",
+        default="",
+        help="Optional pre-computed leak-check pass/fail line to prepend.",
+    )
+    parser.add_argument(
+        "--check-script",
+        type=Path,
+        default=None,
+        help="Optional path to check_valgrind_leaks.py to compute and prepend verdict.",
     )
     args = parser.parse_args(argv)
-    strip_valgrind_log(args.input, args.output, tail_lines=args.tail_lines)
+    strip_valgrind_log(
+        args.input,
+        args.output,
+        tail_lines=args.tail_lines,
+        verdict=args.verdict,
+        check_script=args.check_script,
+    )
     return 0
 
 
