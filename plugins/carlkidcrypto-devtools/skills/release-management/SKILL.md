@@ -377,13 +377,16 @@ When bumping an upstream core dependency (e.g., `ezsnmp` beta/stable bumps in `e
 
 ---
 
-## Same-Day CalSemVer & Release Notes Backfill
+## Same-Day CalSemVer, Prerelease Docs Pruning & Release Notes Backfill
 
 - **Same-Day `.1` Suffix**: If a same-day hotfix release is required after `YYYY.M.D` is already tagged, use `YYYY.M.D.1` (e.g., `2026.11.19.1`) across `release_tools/bump_version.sh` and manifests.
-- **Release Notes Backfill**: When prior tags lack generated release notes or require synchronized notes across releases, run:
+- **CalSemVer Versioned Docs Pruning (`actions/update-versioned-docs`)**: Wire `carlkidcrypto/shared-workflows/actions/update-versioned-docs@<40-char-sha>` (passing `docs-dir`, `landing-index`, and repo-specific `latest-label`) in Sphinx release workflows (`sphinx_build.yml`, `python_sphinx_build.yml`). On each stable release, it safely normalizes `html_V*` -> `html_v*` (including on case-insensitive macOS APFS), prunes superseded SemVer and CalSemVer prerelease directories (`html_v*a*`, `html_v*b*`, `html_v*rc*`), and refreshes `VERSION_LIST_START` / `VERSION_LIST_END`.
+- **Deterministic Release Notes Backfill (HTTP 429 Fallback)**: When `Auto Update Release Notes` fails due to Copilot HTTP 429 or prior tags lack formatted notes, run `git fetch origin --tags` inside the target repository checkout and execute:
   ```bash
-  python3 tools/generate_release_notes.py --backfill --publish
+  python3 <workspace_root>/shared-workflows/scripts/generate_release_notes.py \
+    --repo carlkidcrypto/<repo> --tag <tag> --package <pkg> --publish
   ```
+  Running from inside the target repo checkout ensures git file-path categorization runs cleanly without warnings.
 
 ---
 
