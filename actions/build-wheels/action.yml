@@ -138,7 +138,7 @@ runs:
         arch: ${{ inputs.arch }}
 
     - name: Build wheels using cibuildwheel
-      uses: carlkidcrypto/os-specific-runner@8bf8551e08c48d9b72f768392e692fad5bb169e7  # v2.5.0
+      uses: carlkidcrypto/os-specific-runner@3a371b8dc557cb76fed81a03f12b58512a4d4455 # v2026.11.30-beta.0
       env:
         CIBW_BUILD: ${{ inputs.cibw-build }}
         CIBW_CACHE_PATH: ${{ runner.temp }}/cibw-cache
