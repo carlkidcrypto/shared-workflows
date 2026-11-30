@@ -82,6 +82,7 @@ python3 scripts/bump_shared_workflows_sha.py --repo ezsnmp --apply --commit
 - Resolves the 40-character SHA of `carlkidcrypto/shared-workflows` via `git rev-parse` (or `gh api` fallback).
 - Scans `.github/workflows/*.yml`, `.github/actions/*/action.yml`, and `.github/workflows/*.md` for `carlkidcrypto/shared-workflows...@<sha>`.
 - With `--apply`, creates `<workspace_root>/wt-<repo>-bump-sha` from `origin/main`, updates pins in place, and optionally commits (`--commit`).
+- **In-Place Reuse of Open Bump PRs (Zero Duplicates)**: Before opening a new SHA-bump PR in any consumer repository, check `gh pr list --repo <owner>/<repo> --state open --json number,headRefName` for an existing open `bump-shared-workflows` PR. Update any still-open bump PR **in place** (check out its branch in an isolated worktree, update pins to the new 40-char SHA, push, and update the PR title/body via `gh pr edit`) instead of creating duplicate conflicting PRs. Only open a fresh PR when the previous bump PR has already been merged or closed, and always prune temporary bump worktrees immediately after pushing.
 
 ### 4. Validate `README.rst` & Badge SVG Health
 
