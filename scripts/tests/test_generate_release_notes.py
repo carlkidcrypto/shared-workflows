@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import importlib.util
 import sys
+import tempfile
 import unittest
 from pathlib import Path
 from typing import Any
@@ -123,6 +124,105 @@ class TestGenerateReleaseNotes(unittest.TestCase):
             "**Full Changelog**: https://github.com/owner/example_pkg/compare/v1.4.0...v1.5.0",
             notes,
         )
+
+    def test_detect_ecosystem(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            # Empty dir defaults to pypi
+            self.assertEqual(gen_mod.detect_ecosystem(root), "pypi")
+
+            # Node/npm package only
+            (root / "package.json").write_text(
+                '{"name": "@scope/pkg"}', encoding="utf-8"
+            )
+            self.assertEqual(gen_mod.detect_ecosystem(root), "npm")
+            self.assertEqual(
+                gen_mod.resolve_package_name("npm", "owner/repo", repo_root=root),
+                "@scope/pkg",
+            )
+
+            # Python project with secondary package.json still detects pypi
+            (root / "pyproject.toml").write_text(
+                "[project]\nname='p'\n", encoding="utf-8"
+            )
+            self.assertEqual(gen_mod.detect_ecosystem(root), "pypi")
+
+            # GitHub Action (action.yml + package.json like os-specific-runner) takes precedence
+            (root / "action.yml").write_text("name: Runner\n", encoding="utf-8")
+            self.assertEqual(gen_mod.detect_ecosystem(root), "github-action")
+
+    def test_build_release_notes_github_action_and_npm_and_none(self) -> None:
+        release: dict[str, Any] = {
+            "tag_name": "v2026.11.30-beta.0",
+            "prerelease": True,
+            "body": "",
+        }
+        git_commits: dict[str, dict[str, Any]] = {
+            "1112223334445": {
+                "title": "feat: clarify supported platforms (#328)",
+                "files": ["README.rst"],
+            },
+        }
+        sha = "3a371b8dc557cb76fed81a03f12b58512a4d4455"
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "action.yml").write_text(
+                "name: os-specific-runner\n", encoding="utf-8"
+            )
+            (root / "package.json").write_text(
+                '{"name": "os-specific-runner"}', encoding="utf-8"
+            )
+
+            action_notes = gen_mod.build_release_notes(
+                release,
+                "v2.5.0",
+                git_commits,
+                repo="carlkidcrypto/os-specific-runner",
+                repo_root=root,
+                commit_sha=sha,
+            )
+            self.assertIn("## Usage", action_notes)
+            self.assertIn(
+                "- uses: carlkidcrypto/os-specific-runner@v2026.11.30-beta.0",
+                action_notes,
+            )
+            self.assertIn(
+                f"- uses: carlkidcrypto/os-specific-runner@{sha} # v2026.11.30-beta.0",
+                action_notes,
+            )
+            self.assertNotIn("pip install", action_notes)
+            self.assertNotIn("pypi.org", action_notes)
+
+        npm_notes = gen_mod.build_release_notes(
+            release,
+            "v2.5.0",
+            git_commits,
+            repo="carlkidcrypto/purpleair-matterbridge",
+            package="purpleair-matterbridge",
+            ecosystem="npm",
+        )
+        self.assertIn("npm install purpleair-matterbridge@2026.11.30-beta.0", npm_notes)
+        self.assertIn(
+            "https://www.npmjs.com/package/purpleair-matterbridge/v/2026.11.30-beta.0",
+            npm_notes,
+        )
+        self.assertNotIn("pip install", npm_notes)
+
+        none_notes = gen_mod.build_release_notes(
+            release,
+            "v2.5.0",
+            git_commits,
+            repo="carlkidcrypto/example",
+            ecosystem="none",
+        )
+        self.assertNotIn("## Install / Upgrade", none_notes)
+        self.assertNotIn("## Usage", none_notes)
+
+        with self.assertRaises(ValueError):
+            gen_mod.render_install_section(
+                "invalid", "owner/repo", "v1.0.0", "pkg", "1.0.0"
+            )
 
 
 if __name__ == "__main__":

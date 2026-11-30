@@ -30,11 +30,12 @@ import subprocess
 import sys
 import time
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 REPO_ROOT = Path.cwd()
 DEFAULT_REPO = os.environ.get("GITHUB_REPOSITORY", "")
 DEFAULT_PACKAGE = DEFAULT_REPO.split("/")[-1] if DEFAULT_REPO else ""
+SUPPORTED_ECOSYSTEMS = ("auto", "github-action", "npm", "pypi", "none")
 
 # Standard theme categories in priority display order
 THEME_CATEGORIES = [
@@ -582,6 +583,167 @@ def synthesize_summary(
     return summary
 
 
+def detect_ecosystem(repo_root: Path = REPO_ROOT) -> str:
+    """Detect the repository distribution ecosystem from root manifests."""
+    if (repo_root / "action.yml").is_file() or (repo_root / "action.yaml").is_file():
+        return "github-action"
+    if (
+        (repo_root / "pyproject.toml").is_file()
+        or (repo_root / "setup.cfg").is_file()
+        or (repo_root / "setup.py").is_file()
+    ):
+        return "pypi"
+    if (repo_root / "package.json").is_file():
+        return "npm"
+    return "pypi"
+
+
+def resolve_package_name(
+    ecosystem: str,
+    repo: str,
+    package: str = "",
+    repo_root: Path = REPO_ROOT,
+) -> str:
+    """Resolve the distribution package name for the detected ecosystem."""
+    if package:
+        return package
+    if ecosystem == "npm":
+        pkg_json = repo_root / "package.json"
+        if pkg_json.is_file():
+            try:
+                data = json.loads(pkg_json.read_text(encoding="utf-8"))
+                name = data.get("name")
+                if isinstance(name, str) and name.strip():
+                    return name.strip()
+            except (OSError, ValueError):
+                pass
+    return repo.split("/")[-1] if repo else DEFAULT_PACKAGE
+
+
+def _render_github_action_section(
+    repo: str,
+    tag: str,
+    package: str,
+    version: str,
+    commit_sha: str = "",
+) -> list[str]:
+    """Render the Usage section for a GitHub Action / Marketplace repository."""
+    if not repo:
+        return []
+    lines = [
+        "## Usage",
+        "",
+        "```yaml",
+        f"- uses: {repo}@{tag}",
+        "```",
+        "",
+    ]
+    if commit_sha and len(commit_sha) == 40:
+        lines.extend(
+            [
+                "Or pin by immutable commit SHA:",
+                "",
+                "```yaml",
+                f"- uses: {repo}@{commit_sha} # {tag}",
+                "```",
+                "",
+            ]
+        )
+    lines.extend(
+        [
+            f"Or browse this release on GitHub: https://github.com/{repo}/releases/tag/{tag}",
+            "",
+        ]
+    )
+    return lines
+
+
+def _render_npm_section(
+    repo: str,
+    tag: str,
+    package: str,
+    version: str,
+    commit_sha: str = "",
+) -> list[str]:
+    """Render the Install / Upgrade section for an npm package."""
+    if not package or not re.match(r"^\d+(\.\d+)*", version):
+        return []
+    return [
+        "## Install / Upgrade",
+        "",
+        "```bash",
+        f"npm install {package}@{version}",
+        "```",
+        "",
+        f"Or browse this release on npm: https://www.npmjs.com/package/{package}/v/{version}",
+        "",
+    ]
+
+
+def _render_pypi_section(
+    repo: str,
+    tag: str,
+    package: str,
+    version: str,
+    commit_sha: str = "",
+) -> list[str]:
+    """Render the Install / Upgrade section for a PyPI package."""
+    if not package or not re.match(r"^\d+(\.\d+)*", version):
+        return []
+    return [
+        "## Install / Upgrade",
+        "",
+        "```bash",
+        f"pip install {package}=={version}",
+        "```",
+        "",
+        f"Or browse this release on PyPI: https://pypi.org/project/{package}/{version}/",
+        "",
+    ]
+
+
+def _render_none_section(
+    repo: str,
+    tag: str,
+    package: str,
+    version: str,
+    commit_sha: str = "",
+) -> list[str]:
+    """Omit the install/usage section when ecosystem is 'none'."""
+    return []
+
+
+ECOSYSTEM_RENDERERS: dict[str, Callable[..., list[str]]] = {
+    "github-action": _render_github_action_section,
+    "npm": _render_npm_section,
+    "pypi": _render_pypi_section,
+    "none": _render_none_section,
+}
+
+
+def render_install_section(
+    ecosystem: str,
+    repo: str,
+    tag: str,
+    package: str,
+    version: str,
+    commit_sha: str = "",
+) -> list[str]:
+    """Render the modular install/usage markdown lines for the target ecosystem."""
+    renderer = ECOSYSTEM_RENDERERS.get(ecosystem)
+    if renderer is None:
+        raise ValueError(
+            f"Unsupported ecosystem '{ecosystem}'. Expected one of: {', '.join(ECOSYSTEM_RENDERERS)}"
+        )
+    return renderer(
+        repo=repo,
+        tag=tag,
+        package=package,
+        version=version,
+        commit_sha=commit_sha,
+    )
+
+
 def build_release_notes(
     release: dict[str, Any],
     base_tag: str,
@@ -590,19 +752,23 @@ def build_release_notes(
     repo: str = DEFAULT_REPO,
     package: str = "",
     core_prefixes: tuple[str, ...] | None = None,
+    ecosystem: str = "auto",
+    repo_root: Path = REPO_ROOT,
+    commit_sha: str = "",
 ) -> str:
     """Build formatted release notes markdown adhering to the standard template."""
     tag = release["tag_name"]
     is_prerelease = release.get("prerelease", False)
-    resolved_package = package or (repo.split("/")[-1] if repo else DEFAULT_PACKAGE)
+    resolved_ecosystem = (
+        detect_ecosystem(repo_root) if ecosystem == "auto" else ecosystem
+    )
+    resolved_package = resolve_package_name(
+        resolved_ecosystem, repo=repo, package=package, repo_root=repo_root
+    )
     resolved_prefixes = core_prefixes or (
         (f"{resolved_package}/", "src/") if resolved_package else ("src/",)
     )
-    pypi_version = tag[1:] if tag.startswith("v") else tag
-    has_valid_pypi = bool(re.match(r"^\d+(\.\d+)*", pypi_version)) and bool(
-        resolved_package
-    )
-    pypi_url = f"https://pypi.org/project/{resolved_package}/{pypi_version}/"
+    version = tag[1:] if tag.startswith("v") else tag
     raw_body = release.get("body") or ""
 
     parsed_prs, seen_pr_numbers = parse_existing_prs(raw_body, git_commits)
@@ -658,15 +824,16 @@ def build_release_notes(
     lines.append(f"Compared to: {base_tag}")
     lines.append("")
 
-    if has_valid_pypi:
-        lines.append("## Install / Upgrade")
-        lines.append("")
-        lines.append("```bash")
-        lines.append(f"pip install {resolved_package}=={pypi_version}")
-        lines.append("```")
-        lines.append("")
-        lines.append(f"Or browse this release on PyPI: {pypi_url}")
-        lines.append("")
+    lines.extend(
+        render_install_section(
+            ecosystem=resolved_ecosystem,
+            repo=repo,
+            tag=tag,
+            package=resolved_package,
+            version=version,
+            commit_sha=commit_sha,
+        )
+    )
 
     for cat in THEME_CATEGORIES:
         bullets = categorized[cat]
@@ -732,6 +899,8 @@ def process_release(
     additional_context: str = "",
     repo: str = DEFAULT_REPO,
     output_file: Path | None = None,
+    package: str = "",
+    ecosystem: str = "auto",
 ) -> bool:
     """Process a single release and optionally update it via gh."""
     tag = release["tag_name"]
@@ -743,12 +912,16 @@ def process_release(
 
     base_tag = determine_base_tag(release, all_releases, git_tags)
     git_commits = get_git_commits_in_range(base_tag, tag)
+    commit_sha = run_cmd(["git", "rev-parse", f"{tag}^{{commit}}"], check=False)
     notes = build_release_notes(
         release,
         base_tag,
         git_commits,
         additional_context=additional_context,
         repo=repo,
+        package=package,
+        ecosystem=ecosystem,
+        commit_sha=commit_sha,
     )
 
     if output_file:
@@ -808,7 +981,13 @@ def main() -> int:
     parser.add_argument(
         "--package",
         default="",
-        help="Optional PyPI package name (defaults to repository name).",
+        help="Optional package name (defaults to manifest name or repository name).",
+    )
+    parser.add_argument(
+        "--ecosystem",
+        choices=SUPPORTED_ECOSYSTEMS,
+        default="auto",
+        help="Distribution ecosystem for the Install/Usage section (default: auto).",
     )
 
     args = parser.parse_args()
@@ -834,6 +1013,8 @@ def main() -> int:
             additional_context=args.additional_context,
             repo=args.repo,
             output_file=args.output_file,
+            package=args.package,
+            ecosystem=args.ecosystem,
         )
     elif args.latest:
         target = all_releases[-1]
@@ -845,6 +1026,8 @@ def main() -> int:
             additional_context=args.additional_context,
             repo=args.repo,
             output_file=args.output_file,
+            package=args.package,
+            ecosystem=args.ecosystem,
         )
     elif args.backfill:
         print(f"Backfilling {len(all_releases)} releases in chronological order...")
@@ -858,6 +1041,8 @@ def main() -> int:
                 additional_context=args.additional_context,
                 repo=args.repo,
                 output_file=args.output_file,
+                package=args.package,
+                ecosystem=args.ecosystem,
             )
             if updated:
                 count += 1
