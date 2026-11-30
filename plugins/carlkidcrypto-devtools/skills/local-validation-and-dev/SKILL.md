@@ -67,13 +67,19 @@ What `env_preflight.sh` configures (only adding directories that exist on disk):
    git worktree add -b <branch-name> <workspace_root>/wt-<repo>-<task-name> origin/main
    cd <workspace_root>/wt-<repo>-<task-name>
    ```
-3. **Run all commands inside `<workspace_root>/wt-<repo>-<task-name>`** (dependency installs, `build_ext`, `meson`, `pytest`, formatters, `gh pr create`).
-4. **Prune cleanly** after the PR is merged or closed (never touch another agent's active worktree):
+3. **Initialize tracked submodules (when present)**:
+   If the repository tracks git submodules (e.g., `third_party/ezsnmp`), initialize them inside the worktree before building:
+   ```bash
+   git submodule update --init --depth 1 third_party/ezsnmp
+   ```
+4. **Run all commands inside `<workspace_root>/wt-<repo>-<task-name>`** (dependency installs, `build_ext`, `meson`, `pytest`, formatters, `gh pr create`).
+5. **Prune cleanly** after the PR is merged or closed (never touch another agent's active worktree):
    ```bash
    git worktree remove <workspace_root>/wt-<repo>-<task-name>
    git worktree prune
    git worktree list
    ```
+   *(Note: If the worktree contains an initialized submodule, `git worktree remove` fails with `fatal: working trees containing submodules cannot be moved or removed`. After confirming the worktree is yours and cleanly merged/submitted, remove it with `rm -rf <workspace_root>/wt-<repo>-<task-name> && git worktree prune`.)*
 
 ---
 
@@ -125,7 +131,7 @@ Manual equivalent sequence:
    meson test -C .meson_build_validate --print-errorlogs
    ```
 7. **Documentation (Doxygen + Sphinx)**:
-   Always create `doxygen_docs_build/doxygen` before running `doxygen .doxygen`:
+   Always create `doxygen_docs_build/doxygen` before running `doxygen .doxygen`, and run Sphinx **while the in-place compiled extension (`_*.so` / `_*.pyd`) is still present** (before artifact cleanup) so `autodoc` does not fail `-W` with `autodoc.import_object` warnings:
    ```bash
    mkdir -p doxygen_docs_build/doxygen && doxygen .doxygen && sphinx-build -b html -W sphinx_docs_build sphinx_docs_build/_build/html
    ```
