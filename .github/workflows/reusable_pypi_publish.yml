@@ -45,7 +45,7 @@ on:
         description: cibuildwheel version to install when use-local-wheel-action is false
         required: false
         type: string
-        default: '2.22.0'
+        default: '4.3.5'
       python-version:
         description: Python version for building sdist and running cibuildwheel
         required: false
