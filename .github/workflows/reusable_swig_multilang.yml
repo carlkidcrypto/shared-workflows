@@ -92,7 +92,7 @@ jobs:
           python-version: ${{ inputs.python-version }}
 
       - name: Install SWIG 4.x
-        uses: carlkidcrypto/os-specific-runner@8bf8551e08c48d9b72f768392e692fad5bb169e7  # v2.5.0
+        uses: carlkidcrypto/os-specific-runner@3a371b8dc557cb76fed81a03f12b58512a4d4455 # v2026.11.30-beta.0
         with:
           linux: sudo apt-get update && sudo apt-get install -y swig
           macos: brew install swig
