@@ -379,6 +379,11 @@ When bumping an upstream core dependency (e.g., `ezsnmp` beta/stable bumps in `e
 
 ## Same-Day CalSemVer, Prerelease Docs Pruning & Release Notes Backfill
 
+- **Pre-release → Formal Production Promotion Checklist (`YYYY.M.DaN`/`bN` → `YYYY.M.D`)**:
+  1. Run `./release_tools/bump_version.sh YYYY.M.D` inside an isolated worktree.
+  2. Update `pyproject.toml` classifier to `"Development Status :: 5 - Production/Stable"`.
+  3. Audit and remove stale `--pre` flags and alpha/pre-release phrasing from `README.rst`, `HOWTOAI.rst`, `requirements.txt`, Sphinx docs (`development.rst`, `installation.rst`, `swig_languages.rst`), CI workflows, and unit tests.
+  4. After the maintainer publishes the GitHub Release, regenerate release notes with `.github/scripts/generate_release_notes.py --tag vYYYY.M.D --publish` from a detached worktree on `origin/main` and verify conformance with `audit_release_notes.py`.
 - **Same-Day `.1` Suffix**: If a same-day hotfix release is required after `YYYY.M.D` is already tagged, use `YYYY.M.D.1` (e.g., `2026.11.19.1`) across `release_tools/bump_version.sh` and manifests.
 - **CalSemVer Versioned Docs Pruning (`actions/update-versioned-docs`)**: Wire `carlkidcrypto/shared-workflows/actions/update-versioned-docs@<40-char-sha>` (passing `docs-dir`, `landing-index`, and repo-specific `latest-label`) in Sphinx release workflows (`sphinx_build.yml`, `python_sphinx_build.yml`). On each stable release, it safely normalizes `html_V*` -> `html_v*` (including on case-insensitive macOS APFS), prunes superseded SemVer and CalSemVer prerelease directories (`html_v*a*`, `html_v*b*`, `html_v*rc*`), and refreshes `VERSION_LIST_START` / `VERSION_LIST_END`.
 - **Deterministic Release Notes Backfill (HTTP 429 Fallback)**: When `Auto Update Release Notes` fails due to Copilot HTTP 429 or prior tags lack formatted notes, run `git fetch origin --tags` inside the target repository checkout and execute:

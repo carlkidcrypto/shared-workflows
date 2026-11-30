@@ -333,6 +333,41 @@ Codecov's JavaScript Bundle Analysis tracks bundle size changes, asset breakdown
 
 ---
 
+### 22. Cross-OS × Locale GUI Screenshot Matrix & Orphan Branch Previews
+
+For repositories shipping a Web Studio or browser-rendered GUI (such as `ezsnmp_data_logger`), isolate Playwright screenshot verification in a standalone workflow (`.github/workflows/gui_screenshots.yml`):
+
+1. **Dynamic Locale Discovery**: Extract supported locales from `locale.json` inside `check-source-changes` and fan out across `os: [ubuntu-latest, macos-latest, windows-latest]` × `locale: ${{ fromJson(needs.check-source-changes.outputs.locales) }}`.
+2. **Smart Source-Change Gating on PRs**:
+   - Exclude doc-only edits via `pull_request: paths-ignore:` (`**/*.md`, `**/*.rst`, `docs/**`, `sphinx_docs_build/**`, `README.rst`, `CHANGELOG.md`, `LICENSE`).
+   - Gate the matrix job with:
+     ```yaml
+     if: >-
+       github.event_name == 'release' ||
+       github.event_name == 'workflow_dispatch' ||
+       needs.check-source-changes.outputs.run_job == 'true'
+     ```
+   - Watch all source paths (`<pkg>/**`, `configs/**`, `include/**`, `src/**`, `interface/**`, `python_tests/test_gui_screenshots.py`, `setup.py`, `pyproject.toml`, `.gitmodules`, `third_party/*`, `.github/workflows/gui_screenshots.yml`) so docs-only PRs skip Playwright while source changes always trigger capture and post/update the collapsible sticky PR comment (`<!-- gui-screenshots-report -->`).
+3. **Orphan Branch Hosting (`ci-screenshots`)**:
+   - GitHub's REST/GraphQL API has no public endpoint for uploading binary image attachments (`user-attachments/assets/...`) from Actions, and GitHub strips inline `data:image/png;base64,...` URIs in Markdown comments.
+   - Push captured PNGs to a dedicated orphan branch (`ci-screenshots`, decoupled from `main`'s history) and reference them via pinned commit SHA `raw.githubusercontent.com` URLs inside collapsible `<details>` blocks. This also enables visual diffing across PRs over time.
+4. **Release Asset Packaging**:
+   - Package each OS/locale artifact into `<pkg>-gui-screenshots-<os>-<locale>.zip` and upload strictly on `release: types: [published]` (matching `build_and_publish_to_{pypi,npm,nuget}.yml` and `sphinx_build.yml`), guarded by a GitHub Immutable Releases (`.immutable`) check.
+
+---
+
+### 23. Valgrind Memory-Leak Verification (Python SWIG & Native C++17 Meson)
+
+1. **Python SWIG Extensions (`tests_python.yml` / `tests_homebrew.yml`)**:
+   - On `ubuntu-latest`, install `valgrind`, download CPython's `valgrind-python.supp`, and execute `PYTHONMALLOC=malloc valgrind --tool=memcheck --leak-check=full --show-leak-kinds=definite,indirect,possible --suppressions=./valgrind-python.supp --log-file=./valgrind_${OS}_${PY}.out --error-exitcode=0 python -m pytest ...`.
+   - Upload full `.out` logs as workflow artifacts and post/update a collapsible sticky PR comment (`<!-- <repo>-python-valgrind -->`) and push commit comment.
+2. **Native C++17 Meson Suites (`tests_cpp_native.yml`)**:
+   - **Working Directory & Net-SNMP Env Trap**: Never invoke Meson-built test executables under `valgrind` from the repository root — tests that spawn sibling build binaries (e.g., `test_main_binary` expecting `./ezsnmp_loggerd`) will fail. Always run from inside the Meson build directory (`cd build-valgrind && valgrind ... ./cpp_tests/<bin>`) and export `MIBS=ALL` + `MIBDIRS=$(net-snmp-config --default-mibdirs)`.
+3. **Full `LEAK SUMMARY` Extraction**:
+   - Always extract at least 12–15 trailing lines — or reuse `carlkidcrypto/shared-workflows/actions/comment-valgrind@<40-char-sha>` — so `LEAK SUMMARY:` (`definitely lost`, `indirectly lost`, `possibly lost`) AND `ERROR SUMMARY:` both appear in the PR comment table. Truncating to 5–6 lines cuts off right below the leak byte counts.
+
+---
+
 ## No-Cheat Verification & CI Triage
 
 - **Never Cheat on Failing Tests**: Fix the underlying bug or broken test properly. **NEVER** relax assertions, add `@pytest.mark.skip` / `GTEST_SKIP()`, weaken checks, or mock around real failures just to make CI green.
