@@ -76,13 +76,14 @@ For each open `-> main` PR whose `origin/<head>` is behind `origin/main`:
 
 ```bash
 python3 scripts/bump_shared_workflows_sha.py --dry-run
-python3 scripts/bump_shared_workflows_sha.py --repo ezsnmp --apply --commit
+python3 scripts/bump_shared_workflows_sha.py --repo ezsnmp --apply --commit --compile-gh-aw --prune-old-aw-imports
 ```
 
 - Resolves the 40-character SHA of `carlkidcrypto/shared-workflows` via `git rev-parse` (or `gh api` fallback).
 - Scans `.github/workflows/*.yml`, `.github/actions/*/action.yml`, and `.github/workflows/*.md` for `carlkidcrypto/shared-workflows...@<sha>`.
 - With `--apply`, creates `<workspace_root>/wt-<repo>-bump-sha` from `origin/main`, updates pins in place, and optionally commits (`--commit`).
-- **In-Place Reuse of Open Bump PRs (Zero Duplicates)**: Before opening a new SHA-bump PR in any consumer repository, check `gh pr list --repo <owner>/<repo> --state open --json number,headRefName` for an existing open `bump-shared-workflows` PR. Update any still-open bump PR **in place** (check out its branch in an isolated worktree, update pins to the new 40-char SHA, push, and update the PR title/body via `gh pr edit`) instead of creating duplicate conflicting PRs. Only open a fresh PR when the previous bump PR has already been merged or closed, and always prune temporary bump worktrees immediately after pushing.
+- **Always Compile `gh-aw` When `.md` Workflows Change (`--compile-gh-aw`)**: Whenever `.github/workflows/*.md` files are modified during a `shared-workflows` SHA bump, **always** pass `--compile-gh-aw --prune-old-aw-imports` (or run `gh aw upgrade && gh aw compile --validate` in the worktree and commit updated `*.lock.yml`, `.github/aw/actions-lock.json`, and `.github/aw/imports/<owner>/<repo>/<new-sha>/` in the same commit). Skipping compilation leaves `.lock.yml` frontmatter hashes out of sync and triggers `[aw] ...: has stale lock file` (`stale_lock_file_failed`) failures across the fleet.
+- **In-Place Reuse of Open Bump PRs (Zero Duplicates)**: Before opening a new SHA-bump PR in any consumer repository, check `gh pr list --repo <owner>/<repo> --state open --json number,headRefName` for an existing open `bump-shared-workflows` PR. Update any still-open bump PR **in place** (check out its branch in an isolated worktree, update pins to the new 40-char SHA, recompile `gh-aw` if `.md` workflows changed, push, and update the PR title/body via `gh pr edit`) instead of creating duplicate conflicting PRs. Only open a fresh PR when the previous bump PR has already been merged or closed, and always prune temporary bump worktrees immediately after pushing.
 
 ### 4. Validate `README.rst` & Badge SVG Health
 
