@@ -12,6 +12,7 @@ Cross-IDE **Agent Plugins 1.0** bundle packaging `carlkidcrypto` ecosystem skill
 - `gemini-spark-blog` — End-to-end Google Drive / Gemini Spark blog ingestion, technical accuracy auditing, Sphinx/Furo builds, and stacked PR rebasing.
 - `repo-fleet-ops` — Fleet-wide PR/CI/release audits, `shared-workflows` SHA propagation, cross-repo config synchronization, and workspace status/test dispatch.
 - `local-validation-and-dev` — Local macOS/Linux/WSL2 toolchain preflight, worktree isolation, multi-language linting/testing, and consolidated repository personas (`The Scribe`).
+- `swig-cpp-bindings` — SWIG (`-builtin`, `-threads`) C++/Python binding optimization, native C slots (`tp_str`/`tp_repr`/`tp_getset`), `%allowexception`, mutex-safe `%nothread`, `%template` container typemap ordering, `SWIG_From_std_string`, canonical exceptions, and zero-allocation C++17 hot paths.
 
 ## Helper Scripts
 
@@ -30,6 +31,7 @@ Cross-IDE **Agent Plugins 1.0** bundle packaging `carlkidcrypto` ecosystem skill
 - `skills/gemini-spark-blog/scripts/` — Blog workflow helpers (`sync_drive_post.py`, canonical 1887-line `validate_blog_code.py`, `rebase_stack.py`).
 - `skills/repo-fleet-ops/scripts/close_aw_rate_limit_issues.py` — Scans and closes verified `gh-aw` Copilot HTTP 429 rate-limit failure issues across `carlkidcrypto` repositories.
 - `skills/aw-runs-triage/scripts/audit_aw_tracking_issues.py` — Audits open `[aw] No-Op Runs` and `[aw] Detection Runs` tracking issues across `carlkidcrypto` repositories, classifies each workflow's latest run, and (with `--apply`) closes fully verified issues with an explanatory summary comment.
+- `skills/swig-cpp-bindings/scripts/bench_swig_ezsnmp.py` — Reproducible in-memory microbenchmark for `ezsnmp` `Result` conversion, field reads, `Session` properties, and `Session.to_dict()`.
 - `agents/the_scribe.md` & `skills/local-validation-and-dev/references/repo-skills-and-personas.md` — Canonical `The Scribe` documentation agent persona and consolidated `pull-request-guide`, `sphinx-docs`, `python-testing`, and `cpp-testing` standards.
 
 ## Usage
