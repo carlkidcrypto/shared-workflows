@@ -97,10 +97,13 @@ def get_draft_status(drive_dir: Path) -> dict:
     tracker_path = drive_dir / "ezsnmp Blog Topic Tracker.gdoc"
 
     raw_files = sorted(drive_dir.glob("*.rst"))
+    ignored_names = {"COMMON_REVIEW_FINDINGS_AND_GUIDELINES.rst"}
     posted_markers: dict[str, Path] = {}
     drafts: list[Path] = []
 
     for f in raw_files:
+        if f.name in ignored_names:
+            continue
         if f.stem.endswith(" - POSTED") or " - POSTED" in f.name:
             base_stem = f.name.replace(" - POSTED.rst", "")
             posted_markers[base_stem] = f

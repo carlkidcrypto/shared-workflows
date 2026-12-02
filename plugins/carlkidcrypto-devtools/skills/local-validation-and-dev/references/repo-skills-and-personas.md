@@ -35,6 +35,8 @@ This reference centralizes the generic rules previously duplicated across per-re
   - For SNMP repositories (`ezsnmp`, `ezsnmp_data_logger`), ensure local `snmpd` uses the repository's test `snmpd.conf` when running live integration tests.
 - **Windows `os.name` Monkeypatching Pitfall**:
   - Never call `monkeypatch.setattr(os, "name", "posix")` in cross-platform pytest suites; `pathlib.Path()` reads `os.name` globally and raises `NotImplementedError: cannot instantiate 'PosixPath'` on Windows. Patch an `os` module proxy onto the target module under test instead.
+- **SonarCloud `python:S5779` (Assertions Inside `try ... except Exception:`)**:
+  - Never wrap `assert` statements inside `try: ... except Exception: pytest.skip(...)`. Because `AssertionError` inherits from `Exception`, failing assertions get silently swallowed as skipped tests. Keep only the live agent/network call inside `try:` and place all assertions outside.
 
 ## 4. C++ Native Testing Standards (`cpp-testing`)
 
