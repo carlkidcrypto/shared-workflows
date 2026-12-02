@@ -70,3 +70,32 @@ source "$HOME/.local/net-snmp-5.10/env.sh"
 - **Debian 13 `libnl-route-3-dev` Requirement for `snmpd`**: Debian splits `libnl-route-3-dev` from `libnl-3-dev`. Without `libnl-route-3-dev` installed during Net-SNMP source builds, `./configure` detects `netlink/netlink.h` without `rtnl_link_alloc_cache` and silently drops `mibII`, `if-mib`, `ip-mib`, `tcp-mib`, and `udp-mib` from `snmpd` (causing `IF-MIB::ifAdminStatus.1` and interface queries to return `No Such Object`). Always include `libnl-route-3-dev` in Debian Net-SNMP Docker images.
 - **macOS Homebrew `snmpd 5.9.5.2` `HOST-RESOURCES-MIB` Full-Walk Hang**: On `macos-latest` (`macos-26-arm64`), walking `.` (`test_session_walk_all`) traverses ~6,625 `HOST-RESOURCES-MIB` OIDs (`hrSWRunTable`/`KERN_PROCARGS2`, `hrSWInstalledTable`, `hrStorageTable`/`getfsstat`) and intermittently freezes `snmpd` while leaving the process alive, causing every subsequent SNMP test to time out until the 15-minute job cap. Pass `-I -hrSWRunTable,hrSWRunPerfTable,hrSWInstalledTable,hrh_storage,hrh_filesys,hr_storage,hr_filesys,hr_device,hr_disk,hr_network,hr_other,hr_partition,hr_print,hr_proc,hr_system,hr_swinst,hr_swrun` (note Net-SNMP's **single** leading `-` applies to the entire comma-separated exclusion list) when starting `snmpd` on macOS in CI.
 - **Valgrind PEP 489 Multi-Phase Init (`SWIG_mod_exec`)**: On Python 3.12+, SWIG extension module initialization runs inside `SWIG_mod_exec(_object*)` (`PyModule_ExecDef`) rather than `PyInit_*`. Native Valgrind leak checkers must exclude both `PyInit_` and `SWIG_mod_exec` one-time module-load allocations to avoid false positives on Python 3.12+.
+
+---
+
+## 5. Static PIC Vendored Net-SNMP & Custom `EZSNMP_NETSNMP_CONFIG` Prefixes
+
+- **Static PIC Vendored Auto-Builds (`EZSNMP_NETSNMP_STATIC=1`)**:
+  - Automatic vendored Net-SNMP 5.10 builds on distros shipping 5.9 (e.g., Debian trixie) must compile with `--disable-shared --enable-static --with-pic` and `CFLAGS="${CFLAGS:--O2} -fPIC"`, omit `-Wl,-rpath` from `netsnmp.pc`, skip `ldconfig`, and link `libnetsnmp.a` via `Extension(..., extra_objects=...)` (placing `libnetsnmp.a` before transitive `-lcrypto -lm` for GNU `ld`). This eliminates build-tree `RPATH`/`RUNPATH` entries so compiled wheels and venvs survive multi-stage Docker builds and wheel caches.
+  - Keep `EZSNMP_NETSNMP_STATIC=0` as the shared default for `cibuildwheel` / `auditwheel` / `delocate` workflows, and ensure the shared-mode skip check in `prepare_{linux,macos}_netsnmp.sh` verifies `libnetsnmp.so` / `libnetsnmp.dylib` exists so a cached static-only install is never reused in shared mode.
+- **Non-Vendored `EZSNMP_NETSNMP_CONFIG` Prefix Resolution**:
+  - When `EZSNMP_NETSNMP_CONFIG` points at a custom prefix (e.g., `/opt/net-snmp/bin/net-snmp-config`) that is not on `PATH`, add `<prefix>/include` to `incdirs` while explicitly guarding against `/usr/include` (passing `-I/usr/include` breaks GCC/Clang `#include_next <stdlib.h>`).
+  - When a prefix contains both `lib/` and `lib64/`, prefer the directory that actually contains `libnetsnmp.a`, `libnetsnmp.so`, or `libnetsnmp.dylib` before falling back to directory existence.
+
+---
+
+## 6. macOS Apple Clang `b_coverage=true` Parallel Meson `.gcda` Corruption
+
+- On macOS (`darwin`), running multiple parallel Meson GTest binaries that link shared coverage-instrumented object libraries (`b_coverage=true`) causes concurrent `.gcda` writes, triggering `corrupt arc tag (0x00000000)` and `SIGSEGV` during process exit even after every assertion passes.
+- Fix in `cpp_tests/meson.build`: disable parallel test execution specifically when macOS coverage is enabled:
+  ```meson
+  is_parallel: not (host_machine.system() == 'darwin' and get_option('b_coverage'))
+  ```
+
+---
+
+## 7. Net-SNMP Process-Global State & `optProc` Safety Checklist
+
+- **No Process-Wide `dup2()` or Undrained Pipes**: Never redirect process-wide `stderr` with `dup2()` or drain a pipe only after `snmp_parse_args()` returns (deadlocks under `g_netsnmp_setup_mutex` when diagnostics exceed pipe capacity). Use CLI pre-validation plus a scoped `NETSNMP_LOGHANDLER_CALLBACK`.
+- **Arm Cleanup Guards Before Parsing**: Arm `SnmpSessionCleanupGuard` *before* calling `snmp_parse_args()`, record `optProc` callback errors in a `thread_local` or context struct, and throw only after `snmp_parse_args()` returns so v3 credentials are always wiped.
+- **Scope All Process-Global Net-SNMP Flags with RAII Guards**: Save, reset, and restore `NETSNMP_DS_APP_DONT_FIX_PDUS`, `QUICK_PRINT`, `dump_packet`, `-I` input options, `-P` MIB parser options, and `NETSNMP_DS_LIB_MIBDIRS` under the appropriate setup/MIB mutex. Enable `NETSNMP_DS_LIB_SAVE_MIB_DESCRS` *before* `init_snmp()` so `-Td` descriptions are retained even when another session initializes Net-SNMP first.

@@ -52,13 +52,16 @@ All scripts live in `scripts/` relative to this skill directory and support `--h
 
 ```bash
 python3 scripts/audit_open_prs.py
+python3 scripts/audit_open_prs.py --all-repos --show-threads --check-worktrees
 python3 scripts/audit_open_prs.py --repo ezsnmp --failing-only
 ```
 
-Queries `gh pr list`, `gh pr checks`, issue comments, and pull review comments across ecosystem repos:
-- Reports base/head branches, `mergeable` state, and CI `pass`/`fail`/`pending` counts.
+Queries `gh pr list`, `gh pr checks`, `compare/{base}...{head}`, issue comments, and pull review comments across ecosystem repos (or all non-archived repos with `--all-repos`):
+- Reports base/head branches, `behind_by` commit counts, stacked PR parents (`[stacked on #<parent>]`), `mergeable` state, and CI `pass`/`fail`/`pending` counts.
 - Detects Codecov check/comment presence.
-- Counts unanswered review-mail root comments (comments with no `in_reply_to_id` reply).
+- Counts unanswered review-mail root comments (with `--show-threads` printing every `comment_id`, `path:line`, author, and body preview).
+- With `--check-worktrees`, cross-references open PR head branches against local `git worktree list` to surface `[WORKTREE COLLISION]` warnings upfront (use `git worktree add --detach ... origin/<branch>` + `git push origin HEAD:refs/heads/<branch>` when a branch is already checked out elsewhere).
+- **Stacked PR Merge-Up Order**: When `[stacked on #<parent>]` chains appear (e.g., `carlkidcrypto.github.io` blog stacks), always merge `origin/main` into the stack root first and cascade merges bottom-up through each child branch sequentially.
 
 ### 2. Worktree-Isolated PR Sync with `origin/main`
 
