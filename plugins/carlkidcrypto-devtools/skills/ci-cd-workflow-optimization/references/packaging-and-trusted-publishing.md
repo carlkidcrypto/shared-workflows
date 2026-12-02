@@ -386,6 +386,16 @@ When building unified multi-language Meson/SWIG repositories (Python, Node-API, 
 - Wire `carlkidcrypto/shared-workflows/actions/check-valgrind-leaks@<40-char-sha>` in Valgrind CI jobs with repository-specific `--marker` substrings so real native memory leaks fail CI while ignoring unfreed CPython/SWIG runtime allocations:
   - **`purpleair_api`**: `PurpleAir,purpleair,curl_,libcurl`
   - **`ezsnmp`**: `netsnmp_init_mib_internals,netsnmp_parse_args,_sessionbase,_netsnmpbase,SessionBase::`
-- Pair with `carlkidcrypto/shared-workflows/actions/comment-valgrind@<40-char-sha>` to deduplicate Valgrind log stripping and collapsible Python 3.11–3.15 PR summary commenting.
+- Pair with `carlkidcrypto/shared-workflows/actions/comment-valgrind@<40-char-sha>` to deduplicate Valgrind log stripping (`LEAK SUMMARY:` + native leak-check verdict + workflow artifact link) and collapsible Python 3.11–3.15 PR summary commenting.
+
+---
+
+### 25. Post-Publish Vanilla Wheel Integration Tests (`reusable_wheel_integration.yml`)
+
+- Use `carlkidcrypto/shared-workflows/.github/workflows/reusable_wheel_integration.yml@<40-char-sha>` triggered **exclusively** via `workflow_run` (`types: [completed]`, gated on `github.event.workflow_run.conclusion == 'success'`) after `PyPI Distributions` and `TestPyPI Distributions` (plus `workflow_dispatch` for manual sanity checks).
+- Run on vanilla `ubuntu-latest`, `macos-latest`, and `windows-latest` runners (Python `3.11–3.15`) with no system Net-SNMP/Homebrew/compiler setup, install strictly binary wheels (`pip install --only-binary <pkg> --no-cache-dir`) with 5-attempt CDN propagation backoff, and run the verification script from `$RUNNER_TEMP` (outside the repo checkout) so `site-packages` is guaranteed to be tested.
+- Display separate status badges in `README.rst` (`|PyPI Wheel Integration|` and `|TestPyPI Wheel Integration|`) alongside distribution badges.
+- **Dynamic PyPI Badge Lag**: `img.shields.io/pypi/pyversions/<pkg>` reads the latest **stable** PyPI release metadata — EOL Python versions (e.g., `3.10`) remain visible on the badge until the first stable release dropping them is published to PyPI.
+- **Release PR Scope Isolation**: Keep `release/vYYYY.M.D` PRs focused on version bumps, classifier promotion, and docs; extract substantive code/SWIG fixes into their own linked issue + PR.
 
 ---

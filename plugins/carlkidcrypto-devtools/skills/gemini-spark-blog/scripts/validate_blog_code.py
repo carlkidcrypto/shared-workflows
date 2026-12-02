@@ -1161,13 +1161,19 @@ def execute_test_harness(
     multiprocessing.Pool = DummyPool
     concurrent.futures.ProcessPoolExecutor = concurrent.futures.ThreadPoolExecutor
 
-    # Redirect stdout and feed mock stdin to keep test execution non-blocking
+    # Redirect stdout/stderr, isolate sys.argv, and feed mock stdin to keep test execution non-blocking
     import io
+    import traceback
 
     old_stdout = sys.stdout
+    old_stderr = sys.stderr
     old_stdin = sys.stdin
+    old_argv = sys.argv
+    captured_stderr = io.StringIO()
     sys.stdout = io.StringIO()
+    sys.stderr = captured_stderr
     sys.stdin = io.StringIO("PING\nget\n.1.3.6.1.4.1.99999.1.1.0\n\n")
+    sys.argv = [block.post_path.name]
 
     # Mock external network bindings
     old_requests_get = None
@@ -1264,6 +1270,27 @@ def execute_test_harness(
     except KeyboardInterrupt:
         # Graceful exit for continuous telemetry loops
         pass
+    except SystemExit as e:
+        # Allow clean exits (0/None) and CLI argument/usage exits (e.g. argparse parse_args()
+        # with required arguments in `if __name__ == "__main__":` blocks), while still
+        # flagging unexpected non-zero exits so real failures are not masked.
+        tb_text = "".join(traceback.format_tb(e.__traceback__))
+        stderr_text = captured_stderr.getvalue()
+        is_cli_usage_exit = (
+            e.code in (None, 0, 2)
+            or "argparse" in tb_text
+            or "usage:" in stderr_text.lower()
+            or (isinstance(e.code, str) and "usage" in e.code.lower())
+        )
+        if not is_cli_usage_exit:
+            issues.append(
+                ValidationIssue(
+                    post_path=block.post_path,
+                    line_number=block.line_number,
+                    severity="ERROR",
+                    message=f"Runtime test execution exited unexpectedly: SystemExit({e.code!r})",
+                )
+            )
     except (ImportError, ModuleNotFoundError) as e:
         err_msg = str(e)
         mod_name = getattr(e, "name", "") or ""
@@ -1315,7 +1342,9 @@ def execute_test_harness(
             except Exception:
                 pass
         sys.stdout = old_stdout
+        sys.stderr = old_stderr
         sys.stdin = old_stdin
+        sys.argv = old_argv
         subprocess.Popen = old_popen
         time.sleep = old_sleep
         if old_pool is not None:

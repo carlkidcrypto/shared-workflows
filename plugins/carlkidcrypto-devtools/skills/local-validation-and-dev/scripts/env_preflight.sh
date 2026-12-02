@@ -65,6 +65,8 @@ _env_preflight_build_env() {
       "/opt/homebrew/bin"
       "/Library/Frameworks/Python.framework/Versions/3.13/bin"
       "/Library/Frameworks/Python.framework/Versions/3.14/bin"
+      "${HOME}/.local/net-snmp-5.10/sbin"
+      "${HOME}/.local/net-snmp-5.10/bin"
     )
     pkg_candidates=(
       "/usr/local/lib/pkgconfig"
@@ -75,6 +77,7 @@ _env_preflight_build_env() {
       "/opt/homebrew/opt/libpq/lib/pkgconfig"
       "/opt/homebrew/opt/net-snmp/lib/pkgconfig"
       "/opt/homebrew/opt/openssl@3/lib/pkgconfig"
+      "${HOME}/.local/net-snmp-5.10/lib/pkgconfig"
     )
     dyld_candidates=(
       "/usr/local/opt/libpq/lib"
@@ -83,6 +86,7 @@ _env_preflight_build_env() {
       "/opt/homebrew/opt/libpq/lib"
       "/opt/homebrew/opt/net-snmp/lib"
       "/opt/homebrew/opt/openssl@3/lib"
+      "${HOME}/.local/net-snmp-5.10/lib"
     )
   else
     path_candidates=(

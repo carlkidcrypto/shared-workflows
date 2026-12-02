@@ -40,6 +40,7 @@ Use this skill when authoring, optimizing, or reviewing SWIG `.i` interface file
   %clearnothread;
   ```
 - **Never apply `%nothread` to C++ setters that acquire a mutex held across blocking I/O** (for example, `SnmpV3SetterGuard` acquiring `g_snmp_v3_operation_mutex`). Waiting on an I/O-contended lock while holding the Python GIL stalls all other Python threads for the duration of the network request/retry.
+- **Always apply `%nothread` to `%extend` methods returning `PyObject*`** (e.g., `Result::to_dict()`): without `%nothread`, SWIG `-threads` releases the GIL (`SWIG_PYTHON_THREAD_BEGIN_ALLOW`) before entering C++, causing `PyDict_New()` / CPython C-API calls to crash with `SIGSEGV`.
 - **Verification**: Always grep the generated `*_wrap.cpp` (`ezsnmp_datatypes.cpp`, `ezsnmp_sessionbase.cpp`) to verify `SWIG_PYTHON_THREAD_BEGIN_ALLOW` is omitted on pure in-memory accessors and retained on blocking I/O and mutex-guarded setters.
 
 ---
