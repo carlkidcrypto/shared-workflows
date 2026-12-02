@@ -254,6 +254,7 @@ def process_repo(
     compile_gh_aw: bool = False,
     prune_old_imports: bool = False,
     fetch: bool = True,
+    open_prs: bool = False,
 ) -> Dict[str, Any]:
     """Scan or update a single consumer repository."""
     record: Dict[str, Any] = {
@@ -432,6 +433,72 @@ def process_repo(
         record["commit_sha"] = rev_res.stdout.strip()
         record["status"] = "committed"
 
+        if open_prs:
+            actionlint_bin = shutil.which("actionlint")
+            non_lock_ymls = [
+                f
+                for f in touched
+                if f.startswith(".github/workflows/")
+                and f.endswith(".yml")
+                and not f.endswith(".lock.yml")
+            ]
+            if actionlint_bin and non_lock_ymls:
+                lint_res = run_cmd(
+                    [actionlint_bin, "-shellcheck=", *non_lock_ymls], cwd=wt_path
+                )
+                if lint_res.returncode != 0:
+                    record["status"] = "error"
+                    record["error"] = lint_res.stderr.strip() or lint_res.stdout.strip()
+                    return record
+
+            push_res = run_cmd(["git", "push", "-u", "origin", branch], cwd=wt_path)
+            if push_res.returncode != 0:
+                record["status"] = "error"
+                record["error"] = push_res.stderr.strip() or push_res.stdout.strip()
+                return record
+
+            gh_bin = shutil.which("gh") or "/opt/homebrew/bin/gh"
+            pr_res = run_cmd(
+                [
+                    gh_bin,
+                    "pr",
+                    "create",
+                    "--repo",
+                    f"{owner}/{repo}",
+                    "--base",
+                    "main",
+                    "--head",
+                    branch,
+                    "--title",
+                    f"chore(ci): bump shared-workflows SHA to {target_sha[:7]}",
+                    "--body",
+                    (
+                        f"Updates all `{owner}/shared-workflows` pins to `{target_sha}`.\n\n"
+                        "Generated via `bump_shared_workflows_sha.py --apply --commit --open-prs`."
+                    ),
+                ],
+                cwd=wt_path,
+            )
+            if pr_res.returncode != 0:
+                record["status"] = "error"
+                record["error"] = pr_res.stderr.strip() or pr_res.stdout.strip()
+                return record
+
+            record["pr_url"] = pr_res.stdout.strip()
+            record["status"] = "pr-opened"
+            run_cmd(
+                [
+                    "git",
+                    "-C",
+                    str(primary_clone),
+                    "worktree",
+                    "remove",
+                    str(wt_path),
+                ]
+            )
+            run_cmd(["git", "-C", str(primary_clone), "worktree", "prune"])
+            record["worktree"] = ""
+
     return record
 
 
@@ -503,6 +570,11 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Remove superseded .github/aw/imports/<owner>/shared-workflows/<old-sha>/ directories.",
     )
     parser.add_argument(
+        "--open-prs",
+        action="store_true",
+        help="Lint, push branch, open PR against main, and prune worktree (implies --commit; requires --apply).",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         dest="json_output",
@@ -541,10 +613,11 @@ def main(argv: Optional[List[str]] = None) -> int:
                 target_sha=target_sha,
                 branch=args.branch,
                 apply=apply,
-                commit=args.commit,
+                commit=args.commit or args.open_prs,
                 owner=args.owner,
                 compile_gh_aw=args.compile_gh_aw,
                 prune_old_imports=args.prune_old_aw_imports,
+                open_prs=args.open_prs,
             )
         )
 
@@ -558,6 +631,8 @@ def main(argv: Optional[List[str]] = None) -> int:
                 line += f" ({len(r['pruned_aw_imports'])} stale aw imports)"
             if r.get("commit_sha"):
                 line += f" @ {r['commit_sha'][:12]}"
+            if r.get("pr_url"):
+                line += f" -> {r['pr_url']}"
             if r.get("worktree"):
                 line += f" [{r['worktree']}]"
             print(line)
