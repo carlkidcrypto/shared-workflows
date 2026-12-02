@@ -208,10 +208,47 @@ def inspect_run_classification(
     kind: str,
     latest_outcome: str,
     run_id: Optional[str],
+    latest_reason: str = "",
+    workflow: str = "",
 ) -> Tuple[str, str]:
     """Inspect the GitHub Actions run for a workflow and return (verdict, detail)."""
     if not run_id:
         return ("NO_RUN_ID", "No run URL found in latest comment")
+
+    # Legacy gh-aw versions logged detector execution failures as
+    # Conclusion: warning + Reason: agent_failure (not a security threat).
+    if (
+        kind == "detection"
+        and latest_outcome == "threat_warning"
+        and latest_reason.lower() == "agent_failure"
+        and workflow
+    ):
+        wf_res = run_gh(
+            gh_bin,
+            [
+                "run",
+                "list",
+                "--repo",
+                full_repo,
+                "--workflow",
+                workflow,
+                "-L",
+                "1",
+                "--json",
+                "databaseId,conclusion",
+            ],
+        )
+        if wf_res.returncode != 0:
+            return (
+                "LEGACY_AGENT_FAILURE_RECOVERED",
+                f"Legacy warning (Reason: agent_failure); workflow '{workflow}' retired/renamed",
+            )
+        runs = json.loads(wf_res.stdout or "[]")
+        if runs and (runs[0].get("conclusion") or "").lower() == "success":
+            return (
+                "LEGACY_AGENT_FAILURE_RECOVERED",
+                f"Legacy warning (Reason: agent_failure); later run {runs[0].get('databaseId')} succeeded",
+            )
 
     meta_res = run_gh(
         gh_bin,
@@ -297,6 +334,8 @@ def audit_repositories(
                         issue["kind"],
                         wf["latest_outcome"],
                         wf["latest_run_id"],
+                        latest_reason=wf.get("latest_reason") or "",
+                        workflow=wf.get("workflow") or "",
                     )
                 else:
                     verdict, detail = (
@@ -356,7 +395,11 @@ def evaluate_issue_closure(issue_finding: Dict[str, Any]) -> Tuple[bool, str, st
         return (False, "", f"Blocked by non-true-noop verdicts: {', '.join(blocking)}")
 
     if kind == "detection":
-        safe_detection = {"RATE_LIMITED_429", "DETECTION_SUCCESS_OR_RECOVERED"}
+        safe_detection = {
+            "RATE_LIMITED_429",
+            "DETECTION_SUCCESS_OR_RECOVERED",
+            "LEGACY_AGENT_FAILURE_RECOVERED",
+        }
         if all(v in safe_detection for v in verdicts):
             has_429 = any(v == "RATE_LIMITED_429" for v in verdicts)
             if has_429:

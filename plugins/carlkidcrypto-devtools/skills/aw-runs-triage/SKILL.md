@@ -23,6 +23,10 @@ Use this skill when auditing `[aw] No-Op Runs` (`gh-aw-noop-runs`) and `[aw] Det
 Run the deterministic audit script from `carlkidcrypto-devtools`:
 
 ```bash
+# Unified one-command fleet 429 sweep (direct 429 issues + [aw] Detection/No-Op Runs):
+python3 plugins/carlkidcrypto-devtools/skills/aw-runs-triage/scripts/sweep_aw_429.py
+python3 plugins/carlkidcrypto-devtools/skills/aw-runs-triage/scripts/sweep_aw_429.py --apply
+
 # Quick inventory of all open [aw] No-Op Runs and [aw] Detection Runs issues:
 python3 plugins/carlkidcrypto-devtools/skills/aw-runs-triage/scripts/audit_aw_tracking_issues.py
 
