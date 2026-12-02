@@ -67,6 +67,13 @@ What `env_preflight.sh` configures (only adding directories that exist on disk):
    git worktree add -b <branch-name> <workspace_root>/wt-<repo>-<task-name> origin/main
    cd <workspace_root>/wt-<repo>-<task-name>
    ```
+   - **Detached Worktree Pattern for Colliding Branches**: If another active worktree already has `<branch-name>` checked out (`fatal: '<branch>' is already used by worktree at ...`), **never** touch or delete that worktree. Instead, create a disposable detached worktree and push via refspec:
+     ```bash
+     git worktree add --detach <workspace_root>/wt-<repo>-pr-<num> origin/<branch-name>
+     cd <workspace_root>/wt-<repo>-pr-<num>
+     # merge / fix / test, then push:
+     git push origin HEAD:refs/heads/<branch-name>
+     ```
 3. **Initialize tracked submodules (when present)**:
    If the repository tracks git submodules (e.g., `third_party/ezsnmp`), initialize them inside the worktree before building:
    ```bash
@@ -161,6 +168,12 @@ Always leave the worktree clean before staging (`git add <file1> <file2>`) and p
   - Instead, patch an `os` module proxy onto the target module under test (e.g., `monkeypatch.setattr(target_module, "os", _OsProxy(os, name="posix"))`) so `pathlib` and the test runner continue to see the real `os.name`.
 - **Net-SNMP Patch Parity (`ezsnmp`)**:
   - Whenever `ezsnmp/src/net-snmp-5.10-final-patched/*.cpp` is modified, mirror the edits in `ezsnmp/patches/master_src/*.cpp` and run `./ezsnmp/patches/do_all_that_stuff.sh 5.10` before pushing so `ezsnmp/patches/net-snmp-5.10-patches/*.patch` stays in sync with the patched C++ sources.
+- **Docker Static Vendored & Custom-Prefix Net-SNMP Verification (`ezsnmp`)**:
+  - Run [verify_docker_netsnmp_build.py](scripts/verify_docker_netsnmp_build.py) to test multi-stage static vendored builds (`ldd` / `readelf -d` zero `libnetsnmp` + zero `RPATH` + live `snmpd`), wheel-cache portability, and non-vendored `EZSNMP_NETSNMP_CONFIG` off `PATH` on Debian trixie:
+    ```bash
+    python3 plugins/carlkidcrypto-devtools/skills/local-validation-and-dev/scripts/verify_docker_netsnmp_build.py \
+      --repo <workspace_root>/wt-ezsnmp-<task> --cases a,b,c
+    ```
 
 ---
 
