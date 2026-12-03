@@ -18,10 +18,20 @@ This guide covers `README.rst` badge and syntax conventions, public-repository P
   4. **Meta / License Row**: Python/Node versions and License.
 - **Multi-Language Install & Quick-Start Standard**: Repositories publishing 4-language SWIG bindings (`purpleair_api`, `purpleair_data_logger`, `ezsnmp_data_logger`) must include copy-pasteable install commands (`pip`, `npm`, `dotnet add package`, `go get`) and minimal quick-start snippets for all 4 languages in `README.rst`.
 - **AI Disclaimer Footer Placement**: Keep any AI-generated disclaimer footer at the very bottom of `README.rst` (never above feature sections such as Matter, Tests, or Documentation).
+- **README TLDR vs. Sphinx Documentation Scope**: Keep repository and subdirectory `README.rst` files focused on a concise TLDR and pointers to where readers can find more information. Place detailed CLI flags, environment variables (e.g., `EZSNMP_PERF_REPEATS`), log summarization workflows (`summarize_logs.py`), and CI PR comment reporting details in Sphinx docs (e.g., `sphinx_docs_build/source/development.rst`) rather than bloating `README.rst`.
 
 ---
 
-## 2. Public-Repo PII & Personal-Path Hygiene
+## 2. PR Summary Comment Hygiene
+
+- **Evergreen Headings**: Never embed transient issue or PR ranges (e.g., `(#1578-#1582)`) in permanent PR comment section headings.
+- **Consistent Units & Practical Precision**: Use the same unit across all tables in a PR comment (e.g., seconds `(s)` across all integration test tables). Use 6 decimal places (`:.6f`, 1 µs resolution) for sub-second microbenchmarks to match `Avg/Call (s)` — digits beyond 6 decimals are OS/CI scheduling noise. Keep non-duration counts (e.g., varbind counts) out of `(s)` timing tables.
+- **No Empty Coverage Columns in Pytest PR Comments**: When using `MishaKav/pytest-coverage-comment` without local coverage data (because Codecov is the source of truth for coverage), rename headings to `Pytest Test Report - ...` and strip the empty `Coverage` column in `clean-report` while preserving the existing invisible HTML marker (`<!-- pytest-coverage-... -->`) so open PR comments update in place without duplicates.
+- **Inline `python3 -c "..."` Safety in Workflows**: Never include literal backticks inside double-quoted `python3 -c "..."` bash blocks in GitHub Actions YAML — bash evaluates backticks as command substitution before Python runs.
+
+---
+
+## 3. Public-Repo PII & Personal-Path Hygiene
 
 > [!CAUTION]
 > **Never commit personal home directory paths, usernames, or PII into public repositories, skills, memory files, or `shared-workflows`.**
@@ -38,7 +48,7 @@ This guide covers `README.rst` badge and syntax conventions, public-repository P
 
 ---
 
-## 3. Copilot / `gh-aw` Quota-Exhaustion Fallback
+## 4. Copilot / `gh-aw` Quota-Exhaustion Fallback
 
 When GitHub Copilot or `gh-aw` agentic workflows hit monthly quota or rate limits:
 

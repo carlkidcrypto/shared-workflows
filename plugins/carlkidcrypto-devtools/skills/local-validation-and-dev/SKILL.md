@@ -168,6 +168,11 @@ Always leave the worktree clean before staging (`git add <file1> <file2>`) and p
   - Instead, patch an `os` module proxy onto the target module under test (e.g., `monkeypatch.setattr(target_module, "os", _OsProxy(os, name="posix"))`) so `pathlib` and the test runner continue to see the real `os.name`.
 - **Net-SNMP Patch Parity (`ezsnmp`)**:
   - Whenever `ezsnmp/src/net-snmp-5.10-final-patched/*.cpp` is modified, mirror the edits in `ezsnmp/patches/master_src/*.cpp` and run `./ezsnmp/patches/do_all_that_stuff.sh 5.10` before pushing so `ezsnmp/patches/net-snmp-5.10-patches/*.patch` stays in sync with the patched C++ sources.
+- **Integration Test Harness Flavor (`ezsnmp`)**:
+  - New `integration_tests/` scripts should import shared session definitions from `globals.py`, accept an optional positional `[LOG_PATH_OR_DIR]` destination (matching `test_file_descriptors.py`), emit a standard `Total execution time: ... seconds` line, wire into `run_integration_tests.sh` and `summarize_logs.py`, and aggregate into the maintained PR summary comments in both `integration_tests.yml` and `integration_tests_docker.yml`.
+- **Linux Local Toolchain Hygiene**:
+  - Set `git config --global init.defaultBranch main` so bare-repo unit tests (e.g., `test_bump_shared_workflows_sha.py`) clone `main` cleanly.
+  - Watch for stale `$HOME/.local/bin/{black,pytest}` shims left behind after system Python minor upgrades (`ModuleNotFoundError`), which shadow `/usr/bin` binaries on `PATH`.
 - **Docker Static Vendored & Custom-Prefix Net-SNMP Verification (`ezsnmp`)**:
   - Run [verify_docker_netsnmp_build.py](scripts/verify_docker_netsnmp_build.py) to test multi-stage static vendored builds (`ldd` / `readelf -d` zero `libnetsnmp` + zero `RPATH` + live `snmpd`), wheel-cache portability, and non-vendored `EZSNMP_NETSNMP_CONFIG` off `PATH` on Debian trixie:
     ```bash
