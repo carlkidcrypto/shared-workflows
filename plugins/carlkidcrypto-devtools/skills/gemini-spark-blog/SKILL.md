@@ -99,7 +99,7 @@ Every blog post must follow this exact format:
 .. note::
 
    * **Published:** <Month Day, Year>
-   * **Authors:** Written by Gemini 3.8 Flash, Co-Authored & Reviewed by `Carlos Santos (@carlkidcrypto) <https://github.com/carlkidcrypto>`_
+   * **Authors:** Written by <Model Name or Gemini Tasks>, Co-Authored & Reviewed by `Carlos Santos (@carlkidcrypto) <https://github.com/carlkidcrypto>`_
    * **Estimated Reading Time:** <N> minutes
    * **Tags:** `Tag1` • `Tag2` • `Tag3`
 
@@ -289,10 +289,10 @@ To avoid stepping on other concurrent agents (maintainer, background agentic wor
    ```
 
 3. **Targeted Staging & Atomic Commit**:
-   Use targeted staging only—never blanket `git add .` or `git add -A`:
+   Use targeted staging only—never blanket `git add .` or `git add -A`. Never hardcode `Gemini 3.8 Flash` in commit trailers, PR descriptions, or blog posts; use the actual active model name (e.g., `Gemini 4 Neon`) or fall back to `Gemini Tasks`:
    ```bash
    git add source/blog/<slug>.rst source/blog/index.rst source/blog/category-<name>.rst example_scripts/<slug>/
-   git commit -m "feat(blog): add <topic> blog post" -m "Co-authored-by: Gemini 3.8 Flash <gemini@google.com>"
+   git commit -m "feat(blog): add <topic> blog post" -m "Co-authored-by: <Model Name or Gemini Tasks> <gemini@google.com>"
    ```
 
 4. **Push Branch & Open Pull Request**:
@@ -306,7 +306,7 @@ To avoid stepping on other concurrent agents (maintainer, background agentic wor
    - Extracted runnable example scripts to \`example_scripts/<slug>/\` with raw download links.
    - Passed \`audit_blog_posts.py\` (Rule 7) and \`sphinx-build -W\` with zero warnings.
 
-   Co-authored-by: Gemini 3.8 Flash <gemini@google.com>"
+   Co-authored-by: <Model Name or Gemini Tasks> <gemini@google.com>"
    ```
 
 5. **Maintainer-Only PR Merging Policy**:

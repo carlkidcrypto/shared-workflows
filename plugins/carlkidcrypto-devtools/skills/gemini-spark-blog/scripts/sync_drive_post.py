@@ -378,7 +378,7 @@ def generate_sphinx_rst(parsed: dict, slug: str) -> str:
 .. note::
 
    * **Published:** {parsed['date_str']}
-   * **Authors:** Written by Gemini 3.8 Flash, Co-Authored & Reviewed by `Carlos Santos (@carlkidcrypto) <https://github.com/carlkidcrypto>`_
+   * **Authors:** Written by {os.environ.get('GEMINI_MODEL_NAME', '').strip() or 'Gemini Tasks'}, Co-Authored & Reviewed by `Carlos Santos (@carlkidcrypto) <https://github.com/carlkidcrypto>`_
    * **Estimated Reading Time:** {parsed['reading_time']} minutes
    * **Tags:** {tag_pills}
 

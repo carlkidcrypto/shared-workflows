@@ -24,6 +24,8 @@ This reference centralizes the generic rules previously duplicated across per-re
 - **Pre-PR Verification & Review Replies**:
   - Run `black --check`, `clang-format --dry-run --Werror` (for C/C++ repos), `yamllint`, `actionlint -shellcheck=`, and unit test suites before pushing.
   - Verify `git log origin/<branch>..HEAD` is empty and reply to every review/MAIL comment thread via 2-pass discovery (`gh_pr_mail.py`) citing the exact commit SHA (`Addressed in commit \`<sha>\`: <summary>`).
+- **Accurate Model Attribution**:
+  - Never hardcode `Gemini 3.8 Flash` in PR descriptions, commit `Co-authored-by:` trailers, or blog post author lines. Use the actual active model name (e.g., `Gemini 4 Neon`) or fall back to `Gemini Tasks`.
 
 ## 3. Python Testing Standards (`python-testing`)
 
