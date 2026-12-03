@@ -52,7 +52,7 @@ Each draft includes an overline/underline title, field list metadata, and a tabl
 ==============================================================
 
 :Date: YYYY-MM-DD
-:Author: Written by Gemini 3.8 Flash
+:Author: Written by <Model Name or Gemini Tasks>
 :Co-Author: Carlos Santos
 :Estimated Reading Time: 5 minutes
 :Category: Python, Networking, SNMP
@@ -99,7 +99,7 @@ When ingesting a draft into `carlkidcrypto.github.io`:
    .. note::
 
       * **Published:** <Month Day, Year>
-      * **Authors:** Written by Gemini 3.8 Flash, Co-Authored & Reviewed by `Carlos Santos (@carlkidcrypto) <https://github.com/carlkidcrypto>`_
+      * **Authors:** Written by <Model Name or Gemini Tasks>, Co-Authored & Reviewed by `Carlos Santos (@carlkidcrypto) <https://github.com/carlkidcrypto>`_
       * **Estimated Reading Time:** <N> minutes
       * **Tags:** `Tag1` • `Tag2` • `Tag3`
    ```

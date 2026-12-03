@@ -39,7 +39,7 @@ This reference details the exact syntax, metadata standards, and theme rules req
 .. note::
 
    * **Published:** <Month Day, Year>
-   * **Authors:** Written by Gemini 3.8 Flash, Co-Authored & Reviewed by `Carlos Santos (@carlkidcrypto) <https://github.com/carlkidcrypto>`_
+   * **Authors:** Written by <Model Name or Gemini Tasks>, Co-Authored & Reviewed by `Carlos Santos (@carlkidcrypto) <https://github.com/carlkidcrypto>`_
    * **Estimated Reading Time:** <N> minutes
    * **Tags:** `Tag1` • `Tag2` • `Tag3`
 
