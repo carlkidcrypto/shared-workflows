@@ -142,3 +142,10 @@ When updating shared workflows, composite actions, `gh-aw` fragments, or `carlki
 - [ ] `carlkidcrypto/purpleair-matterbridge` — Node.js/TypeScript Matterbridge plugin; verify SHA pins and `reusable_*` caller workflows.
 - [ ] `carlkidcrypto/carlkidcrypto.github.io` — Technical blog & Sphinx/GitHub Pages site; verify `reusable_*` caller workflows and `audit_blog_posts.py`.
 - [ ] `carlkidcrypto/os-specific-runner` — Cross-platform GitHub Action; verify SHA pins, Node.js bundle, and `reusable_*` caller workflows.
+
+## Reusable Wheel Integration & Inline Script Guardrails
+
+- **Prefer `shared-workflows` Over Inline Matrix Duplication**: When adding new OS/container verification matrices (e.g., Debian `bookworm`/`trixie` `python:<ver>-slim-<release>` containers for PyPI/TestPyPI post-publish verification), add the job and optional matrix input (e.g., `debian-releases`) to `carlkidcrypto/shared-workflows/.github/workflows/reusable_wheel_integration.yml` first, then pin downstream callers (`integration_tests_pypi_wheels.yml`, `integration_tests_test_pypi_wheels.yml`) to the merged `main` 40-char SHA.
+- **Verify Docker Hub Tags Before Adding Distro Matrices**: Before adding a Debian/Linux codename (e.g., `forky`), check official tag availability via `curl -s -o /dev/null -w "%{http_code}" https://hub.docker.com/v2/repositories/library/python/tags/<ver>-slim-<codename>/`. Only include codenames returning HTTP `200` and document unreleased codenames in a comment.
+- **Inline Python Inside Double-Quoted Bash (`python3 -c "..."`)**: Never use unescaped double quotes (`"`) inside `python3 -c "..."` workflow steps (e.g., `f"| {g['samples']} |"` breaks bash quoting and fails `shellcheck`/`actionlint`). Bind dict values to local variables and use single-quoted f-strings, and always run `actionlint` before pushing.
+- **SWIG/C++ Benchmark Summary Aggregation**: In `integration_tests.yml` and `integration_tests_docker.yml`, parse `repeats=(\d+)` from each `test_swig_perf_*.log` header and sum `file_repeats` per metric for the `Samples` column rather than counting `len(avgs)` (runner count).
