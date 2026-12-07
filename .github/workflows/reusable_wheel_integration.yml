@@ -33,6 +33,13 @@ on:
         required: false
         type: string
         default: '["ubuntu-latest", "macos-latest", "windows-latest"]'
+      debian-releases:
+        description: >-
+          JSON array of Debian release codenames for python:<ver>-slim-<release>
+          Docker container verification (pass '[]' to disable)
+        required: false
+        type: string
+        default: '["bookworm", "trixie"]'
 
 permissions:
   contents: read
@@ -62,6 +69,82 @@ jobs:
         with:
           python-version: ${{ matrix.python-version }}
           allow-prereleases: true
+
+      - name: Install Self-Contained Binary Wheel
+        shell: bash
+        env:
+          PACKAGE_NAME: ${{ inputs.package-name }}
+          TARGET_REGISTRY: ${{ inputs.target }}
+          TARGET_VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          python -m pip install --upgrade pip
+          if [ -n "${TARGET_VERSION}" ]; then
+            PKG_SPEC="${PACKAGE_NAME}==${TARGET_VERSION}"
+          else
+            PKG_SPEC="${PACKAGE_NAME}"
+          fi
+          pip_args=(--only-binary "${PACKAGE_NAME}" --no-cache-dir)
+          if [ "${TARGET_REGISTRY}" = "testpypi" ]; then
+            pip_args=(
+              --pre
+              --index-url https://test.pypi.org/simple/
+              --extra-index-url https://pypi.org/simple/
+              "${pip_args[@]}"
+            )
+          fi
+          for attempt in 1 2 3 4 5; do
+            echo "Attempt ${attempt}/5 (${TARGET_REGISTRY}): pip install ${pip_args[*]} ${PKG_SPEC}"
+            if python -m pip install "${pip_args[@]}" "${PKG_SPEC}"; then
+              break
+            fi
+            if [ "${attempt}" -eq 5 ]; then
+              echo "::error::Failed to install ${PKG_SPEC} binary wheel from ${TARGET_REGISTRY} after 5 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
+
+      - name: Run Vanilla Wheel Verification Script
+        shell: bash
+        env:
+          VERIFY_SCRIPT: ${{ inputs.verify-script }}
+          TARGET_VERSION: ${{ inputs.version }}
+          REPO_ROOT: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          cp "${REPO_ROOT}/${VERIFY_SCRIPT}" "${RUNNER_TEMP}/verify_wheel_install.py"
+          cd "${RUNNER_TEMP}"
+          args=(--repo-root "${REPO_ROOT}")
+          if [ -n "${TARGET_VERSION}" ]; then
+            args+=(--expected-version "${TARGET_VERSION}")
+          fi
+          python "${RUNNER_TEMP}/verify_wheel_install.py" "${args[@]}"
+
+  verify-debian-slim-wheels:
+    name: >-
+      Verify ${{ inputs.target }} Wheel
+      (python:${{ matrix.python-version }}-slim-${{ matrix.debian-release }})
+    if: inputs.debian-releases != '[]' && inputs.debian-releases != ''
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ${{ fromJson(inputs.python-versions) }}
+        # bookworm = Debian 12 (trixie - 1), trixie = Debian 13.
+        # Note: forky (Debian 14, trixie + 1) is not yet published as official
+        # library/python:*-slim-forky images on Docker Hub; add 'forky' once available.
+        debian-release: ${{ fromJson(inputs.debian-releases) }}
+    container:
+      image: python:${{ matrix.python-version }}-slim-${{ matrix.debian-release }}
+
+    steps:
+      - name: Checkout Verification Script Only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            ${{ inputs.verify-script }}
+          sparse-checkout-cone-mode: false
 
       - name: Install Self-Contained Binary Wheel
         shell: bash
