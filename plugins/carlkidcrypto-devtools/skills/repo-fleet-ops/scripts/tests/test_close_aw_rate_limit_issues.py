@@ -266,3 +266,58 @@ class TestDryRunAndApplyCLI:
             mod.DEFAULT_COMMENT,
         ] in calls
         assert not any(c[0:3] == ["issue", "close", "11"] for c in calls)
+
+    def test_verify_logs_falls_back_to_structured_gh_aw_metadata(
+        self, monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+    ) -> None:
+        structured_body = (
+            "Engine HTTP error codes: 429\n"
+            "https://github.com/carlkidcrypto/ezsnmp/actions/runs/33333\n"
+            "<!-- gh-aw-failure-issue: true, failure_categories: engine_driver_failure|engine_rate_limit_429 -->\n"
+        )
+        issues = [
+            _make_issue(number=20, body=structured_body),
+            _make_issue(
+                number=21,
+                body="https://github.com/carlkidcrypto/ezsnmp/actions/runs/44444",
+            ),
+        ]
+
+        def fake_run_gh(
+            gh_bin: str, args: List[str]
+        ) -> subprocess.CompletedProcess[str]:
+            if args[0:2] == ["issue", "list"]:
+                return subprocess.CompletedProcess(
+                    args=[gh_bin, *args],
+                    returncode=0,
+                    stdout=json.dumps(issues),
+                    stderr="",
+                )
+            if args[0:2] == ["run", "view"]:
+                # Simulate empty --log-failed output from older/trimmed runs
+                return subprocess.CompletedProcess(
+                    args=[gh_bin, *args], returncode=0, stdout="", stderr=""
+                )
+            if args[0:2] == ["issue", "close"]:
+                return subprocess.CompletedProcess(
+                    args=[gh_bin, *args], returncode=0, stdout="", stderr=""
+                )
+            raise AssertionError(f"Unexpected gh command: {args}")
+
+        monkeypatch.setattr(mod, "find_gh", lambda: "gh")
+        monkeypatch.setattr(mod, "run_gh", fake_run_gh)
+
+        rc = mod.main(
+            [
+                "--repo",
+                "carlkidcrypto/ezsnmp",
+                "--verify-logs",
+                "--apply",
+                "--json",
+            ]
+        )
+        assert rc == 0
+        payload = json.loads(capsys.readouterr().out)
+        assert [r["action"] for r in payload] == ["closed", "skipped-unverified"]
+        assert payload[0]["verification_source"] == "issue-metadata"
+        assert payload[1]["verification_source"] == ""
