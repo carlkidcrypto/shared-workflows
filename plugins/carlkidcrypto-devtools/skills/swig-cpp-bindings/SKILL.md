@@ -106,3 +106,9 @@ Run [scripts/bench_swig_ezsnmp.py](scripts/bench_swig_ezsnmp.py) inside an isola
 ```bash
 python3 plugins/carlkidcrypto-devtools/skills/swig-cpp-bindings/scripts/bench_swig_ezsnmp.py --iterations 50000
 ```
+
+## POSIX `STDERR_FILENO` Capture & Patch Coverage (`StderrCaptureGuard`)
+
+- **Call `dup(STDERR_FILENO)` Before `pipe()`**: When temporarily redirecting `STDERR_FILENO` (fd 2) to a pipe, always duplicate `STDERR_FILENO` *before* calling `pipe(m_pipe)`. If fd 2 is closed, POSIX `pipe()` allocates fd 2 for `m_pipe[0]`, causing a subsequent `dup(STDERR_FILENO)` to succeed unexpectedly and leaving error-fallback branches unreachable in `codecov/patch`.
+- **Single `close_fd(int &fd) noexcept` Helper**: Unify per-fd cleanup into one helper called by the constructor, `restore_stderr_fd()`, `restore_and_read()`, and destructor to avoid redundant uncovered cleanup branches.
+- **Verify Uncovered Lines Locally Before Pushing**: Run `xcrun llvm-cov gcov -b` on Meson `--coverage` `.gcno` files and grep `#####` in the modified line range to confirm 100% patch coverage before pushing.
