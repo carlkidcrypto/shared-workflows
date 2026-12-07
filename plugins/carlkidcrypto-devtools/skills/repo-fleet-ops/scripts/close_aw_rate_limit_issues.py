@@ -111,6 +111,16 @@ def extract_run_id(body: str) -> Optional[str]:
     return match.group(1) if match else None
 
 
+def has_structured_429_metadata(body: str) -> bool:
+    """Return True if the gh-aw issue body carries verified HTTP 429 runtime evidence."""
+    lowered = (body or "").lower()
+    return (
+        "gh-aw-failure-issue: true" in lowered
+        and "engine_rate_limit_429" in lowered
+        and "engine http error codes: 429" in lowered
+    )
+
+
 def verify_run_logs_429(gh_bin: str, full_repo: str, run_id: str) -> bool:
     """Return True if `gh run view --log-failed` confirms a Copilot 429 rate limit."""
     res = run_gh(
@@ -184,8 +194,16 @@ def process_repo(
         body = issue.get("body") or ""
         run_id = extract_run_id(body)
         verified: Optional[bool] = None
+        verification_source = ""
         if verify_logs:
-            verified = bool(run_id and verify_run_logs_429(gh_bin, full_repo, run_id))
+            if run_id and verify_run_logs_429(gh_bin, full_repo, run_id):
+                verified = True
+                verification_source = "logs"
+            elif has_structured_429_metadata(body):
+                verified = True
+                verification_source = "issue-metadata"
+            else:
+                verified = False
 
         should_close = apply and (not verify_logs or bool(verified))
         action = "would-close"
@@ -208,6 +226,7 @@ def process_repo(
                 "url": issue.get("url") or "",
                 "run_id": run_id,
                 "log_verified": verified,
+                "verification_source": verification_source,
                 "action": action,
                 "error": error,
             }

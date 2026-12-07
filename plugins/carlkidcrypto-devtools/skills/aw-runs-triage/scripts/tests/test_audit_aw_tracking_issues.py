@@ -151,6 +151,60 @@ class TestRunInspection:
         )
         assert verdict == "RATE_LIMITED_429"
 
+    def test_inspect_detection_429_via_linked_failure_issue(
+        self, monkeypatch: Any
+    ) -> None:
+        def fake_run_gh(_gh: str, args: list[str]) -> subprocess.CompletedProcess[str]:
+            if args[0:2] == ["issue", "list"]:
+                return subprocess.CompletedProcess(
+                    args=args,
+                    returncode=0,
+                    stdout=json.dumps(
+                        [
+                            {
+                                "number": 1614,
+                                "title": "[aw] Coverage Autofix C++: hit engine rate limit (HTTP 429)",
+                                "body": (
+                                    "https://github.com/carlkidcrypto/ezsnmp/actions/runs/47787798815\n"
+                                    "Engine HTTP error codes: 429\n"
+                                    "<!-- gh-aw-failure-issue: true, failure_categories: engine_rate_limit_429 -->"
+                                ),
+                            }
+                        ]
+                    ),
+                    stderr="",
+                )
+            if "--log-failed" in args:
+                return subprocess.CompletedProcess(
+                    args=args, returncode=0, stdout="", stderr=""
+                )
+            return subprocess.CompletedProcess(
+                args=args,
+                returncode=0,
+                stdout=json.dumps(
+                    {
+                        "conclusion": "failure",
+                        "status": "completed",
+                        "jobs": [
+                            {"name": "agent", "conclusion": "failure"},
+                            {"name": "detection", "conclusion": "success"},
+                        ],
+                    }
+                ),
+                stderr="",
+            )
+
+        monkeypatch.setattr(mod, "run_gh", fake_run_gh)
+        verdict, detail = mod.inspect_run_classification(
+            "gh",
+            "carlkidcrypto/ezsnmp",
+            "detection",
+            "detector_execution_failure",
+            "47787798815",
+        )
+        assert verdict == "RATE_LIMITED_429"
+        assert "#1614" in detail
+
     def test_inspect_detection_non_429(self, monkeypatch: Any) -> None:
         def fake_run_gh(_gh: str, args: list[str]) -> subprocess.CompletedProcess[str]:
             if "--log-failed" in args:

@@ -202,6 +202,53 @@ def summarize_issue_comments(
     return summaries
 
 
+def find_linked_429_failure_issue(
+    gh_bin: str, full_repo: str, run_id: str
+) -> Optional[int]:
+    """Return the issue number of a gh-aw failure issue confirming HTTP 429 for run_id."""
+    res = run_gh(
+        gh_bin,
+        [
+            "issue",
+            "list",
+            "--repo",
+            full_repo,
+            "--state",
+            "all",
+            "--search",
+            run_id,
+            "--limit",
+            "10",
+            "--json",
+            "number,title,body",
+        ],
+    )
+    if res.returncode != 0:
+        return None
+    try:
+        issues = json.loads(res.stdout or "[]")
+    except ValueError:
+        return None
+    if not isinstance(issues, list):
+        return None
+    run_marker = f"/actions/runs/{run_id}"
+    for issue in issues:
+        if not isinstance(issue, dict):
+            continue
+        body = issue.get("body") or ""
+        lowered = body.lower()
+        if (
+            run_marker in body
+            and "gh-aw-failure-issue: true" in lowered
+            and "engine_rate_limit_429" in lowered
+            and "engine http error codes: 429" in lowered
+        ):
+            number = issue.get("number")
+            if isinstance(number, int):
+                return number
+    return None
+
+
 def inspect_run_classification(
     gh_bin: str,
     full_repo: str,
@@ -290,6 +337,12 @@ def inspect_run_classification(
                 "FALSE_NOOP_SUSPECT",
                 f"agent={agent_conclusion}, workflow/sandbox error",
             )
+        linked_num = find_linked_429_failure_issue(gh_bin, full_repo, run_id)
+        if linked_num is not None:
+            return (
+                "RATE_LIMITED_429",
+                f"HTTP 429 confirmed via linked failure issue #{linked_num} (run={run_id})",
+            )
         return (
             "FALSE_NOOP_SUSPECT",
             f"agent={agent_conclusion}, outcome={latest_outcome}",
@@ -309,6 +362,12 @@ def inspect_run_classification(
         return ("DETECTION_FAILURE_NON_429", "AWF/DIFC/tool permission error in logs")
     if conclusion == "success":
         return ("DETECTION_SUCCESS_OR_RECOVERED", f"run={run_id} concluded success")
+    linked_num = find_linked_429_failure_issue(gh_bin, full_repo, run_id)
+    if linked_num is not None:
+        return (
+            "RATE_LIMITED_429",
+            f"HTTP 429 confirmed via linked failure issue #{linked_num} (run={run_id})",
+        )
     return (
         "DETECTION_FAILURE_NON_429",
         f"conclusion={conclusion}, outcome={latest_outcome} (no 429 markers in failed log)",
