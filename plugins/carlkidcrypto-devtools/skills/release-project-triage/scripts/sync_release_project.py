@@ -476,16 +476,17 @@ def sync_release_items(
             if not item["labels_to_add"]:
                 item["label_action"] = "unchanged"
                 continue
-            cmd_type = "pr" if item["kind"] == "pr" else "issue"
+            # Use the REST issues/{number}/labels endpoint for both issues and PRs.
+            # This avoids `gh pr edit` failures on older gh CLI versions (<= 2.46.x)
+            # where GitHub removed the deprecated GraphQL `projectCards` field.
             label_args = [
-                cmd_type,
-                "edit",
-                str(item["number"]),
-                "--repo",
-                full_repo,
+                "api",
+                "-X",
+                "POST",
+                f"repos/{full_repo}/issues/{item['number']}/labels",
             ]
             for lbl in item["labels_to_add"]:
-                label_args.extend(["--add-label", lbl])
+                label_args.extend(["-f", f"labels[]={lbl}"])
             res = run_gh(gh_bin, label_args)
             item["label_action"] = "labeled" if res.returncode == 0 else "label-error"
     else:
