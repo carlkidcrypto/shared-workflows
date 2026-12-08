@@ -8,6 +8,7 @@ Cross-IDE **Agent Plugins 1.0** bundle packaging `carlkidcrypto` ecosystem skill
 - `aw-runs-triage` — Fleet-wide auditing and triage of `[aw] No-Op Runs` and `[aw] Detection Runs` issues (true no-ops vs. misconfigured workflows, and HTTP 429 detection failures vs. real detector/threat issues).
 - `ci-cd-workflow-optimization` — GitHub Actions CI/CD patterns, smart change detection, multi-OS Meson/SWIG/Windows build standards, Codecov/Valgrind reporting, and OIDC Trusted Publishing.
 - `release-management` — CalSemVer release bumps, `release_tools/`, worktree preflight, and desktop packaging.
+- `release-project-triage` — Release-window issue/PR discovery, standardized searchable type/area labeling, and open GitHub Project V2 syncing.
 - `sonarqube-quality-remediation` — SonarQube Cloud Automatic Analysis triage and remediation.
 - `gemini-spark-blog` — End-to-end Google Drive / Gemini Spark blog ingestion, technical accuracy auditing, Sphinx/Furo builds, and stacked PR rebasing.
 - `repo-fleet-ops` — Fleet-wide PR/CI/release audits, `shared-workflows` SHA propagation, cross-repo config synchronization, and workspace status/test dispatch.
@@ -29,6 +30,7 @@ Cross-IDE **Agent Plugins 1.0** bundle packaging `carlkidcrypto` ecosystem skill
 - `skills/release-management/scripts/wt_preflight.sh` — Safe Git worktree lifecycle helper (`check`, `create`, `prune`, cloud-sync ref diagnostics).
 - `skills/release-management/scripts/calsemver_release_helper.py` — Shared CalSemVer PEP 440 / SemVer 2.0.0 normalizer and Sphinx virtualenv (`python3.14.venv`, `python3.13.venv`, `.venv`) discovery helper.
 - `skills/release-management/scripts/update_local_desktop.sh` — Non-editably installs desktop apps into Framework Python 3.13, cleans build artifacts, and runs import/CLI smoke tests.
+- `skills/release-project-triage/scripts/sync_release_project.py` — Discovers issues/PRs between release tags, applies searchable type/area labels, and idempotently adds them to an open GitHub Project V2.
 - `skills/sonarqube-quality-remediation/scripts/sonar_triage.py` — SonarCloud Quality Gate, issue, hotspot, and coverage/duplication CLI.
 - `skills/gemini-spark-blog/scripts/` — Blog workflow helpers (`sync_drive_post.py`, canonical 1887-line `validate_blog_code.py`, `rebase_stack.py`).
 - `skills/repo-fleet-ops/scripts/close_aw_rate_limit_issues.py` — Scans and closes verified `gh-aw` Copilot HTTP 429 rate-limit failure issues across `carlkidcrypto` repositories.
