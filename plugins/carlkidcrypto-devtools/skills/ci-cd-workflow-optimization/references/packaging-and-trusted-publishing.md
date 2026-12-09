@@ -399,3 +399,14 @@ When building unified multi-language Meson/SWIG repositories (Python, Node-API, 
 - **Release PR Scope Isolation**: Keep `release/vYYYY.M.D` PRs focused on version bumps, classifier promotion, and docs; extract substantive code/SWIG fixes into their own linked issue + PR.
 
 ---
+
+### 26. Windows 11 Desktop Release Verification (100% Free Standard)
+
+- **Do not configure SignPath.io** for Windows desktop `.exe` signing in `carlkidcrypto` repositories.
+- In desktop release workflows (`build_and_publish_desktop_apps.yml`), grant `permissions: { contents: write, id-token: write, attestations: write }` on the `publish-release-assets` job and run:
+  1. **SHA-256 Checksums + Optional GPG Signature**: Generate `SHA256SUMS.txt` over all desktop release artifacts (`*.exe`, `*.dmg`, `*.deb`, `*.rpm`, `*.zip`, `*.tar.gz`), and when `secrets.GPG_PRIVATE_KEY` (plus optional `secrets.GPG_PASSPHRASE`) is set, emit a detached armored signature `SHA256SUMS.txt.asc`.
+  2. **SLSA Build Provenance Attestations**: Run `actions/attest-build-provenance@v2` (free for public repos) over all desktop artifacts and `SHA256SUMS.txt`.
+  3. **Upload Verification Files**: Include `SHA256SUMS.txt` and `SHA256SUMS.txt.asc` in the `gh release upload` asset list.
+- **README.rst Guidance**: Document the Smart App Control-safe Windows 11 `pip` wheel install (into a venv outside `%LOCALAPPDATA%`, launching `--frontend tk` from `%APPDATA%\<AppName>`) alongside `Get-FileHash`, `gh attestation verify --owner carlkidcrypto`, and `gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt` commands.
+
+---
