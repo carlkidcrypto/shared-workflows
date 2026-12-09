@@ -30,6 +30,9 @@ Because `ezsnmp` invokes argument-parsing routines multiple times within a singl
 #if defined(__APPLE__) || defined(__FreeBSD__) || defined(__NetBSD__) || defined(__OpenBSD__)
 optind = 1;
 optreset = 1;
+#elif defined(_WIN32)
+// Windows Net-SNMP getopt shim: reset optind to 1 before re-parsing argv.
+optind = 1;
 #else
 // GNU/Linux glibc: optind = 0 forces full internal state re-initialization
 // (needed when switching argv arrays or re-parsing with optstring changes).
@@ -38,6 +41,7 @@ optind = 0;
 ```
 
 - **BSD / macOS**: Requires both `optind = 1;` and `optreset = 1;`. Resetting only `optind = 1` leaves internal `place` pointer state stale across calls.
+- **Windows (`_WIN32`)**: Reset `optind = 1;` in Net-SNMP CLI wrappers (e.g., `snmptranslate.cpp`) and keep `patches/master_src/*.patch` synchronized.
 - **GNU / Linux (glibc)**: Does not define `optreset`; setting `optind = 0;` forces glibc's `getopt()` to re-initialize internal state.
 
 ### 2. Never Throw C++ Exceptions Inside `getopt()` / `snmp_parse_args()` Callbacks

@@ -1,0 +1,127 @@
+---
+name: Reusable Auto Analysis History
+
+on:
+  workflow_call:
+    inputs:
+      collector-command:
+        description: "Shell command to collect historical metrics (receives GITHUB_TOKEN and GITHUB_REPOSITORY)"
+        required: true
+        type: string
+      chart-command:
+        description: "Optional shell command to regenerate charts after collection"
+        required: false
+        type: string
+        default: ""
+      analysis-path:
+        description: "Repository path watched for changes and staged into the PR"
+        required: false
+        type: string
+        default: "analysis/"
+      python-version:
+        description: "Python version to provision for collector and chart scripts"
+        required: false
+        type: string
+        default: "3.14"
+      base-branch:
+        description: "Target base branch for the automated PR"
+        required: false
+        type: string
+        default: "main"
+      pr-branch:
+        description: "Rolling branch name for automated analysis history PRs"
+        required: false
+        type: string
+        default: "automation/update-analysis-history"
+      pr-title:
+        description: "Pull request title"
+        required: false
+        type: string
+        default: "📊 Update analysis history and charts"
+      commit-message:
+        description: "Commit message for the automated PR"
+        required: false
+        type: string
+        default: "docs(analysis): update analysis history and charts"
+      labels:
+        description: "Comma-separated labels to apply to the automated PR"
+        required: false
+        type: string
+        default: "documentation, automated-pr"
+      timeout-minutes:
+        description: "Job timeout in minutes"
+        required: false
+        type: number
+        default: 20
+
+permissions:
+  contents: write
+  pull-requests: write
+  issues: read
+
+jobs:
+  update-analysis-history:
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Collect analysis history and regenerate charts
+        id: collect
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+          GH_TOKEN: ${{ github.token }}
+          GITHUB_REPOSITORY: ${{ github.repository }}
+          COLLECTOR_COMMAND: ${{ inputs.collector-command }}
+          CHART_COMMAND: ${{ inputs.chart-command }}
+          ANALYSIS_PATH: ${{ inputs.analysis-path }}
+        run: |
+          set -euo pipefail
+          bash -c "${COLLECTOR_COMMAND}" | tee collect_history.log
+
+          if [ -n "${CHART_COMMAND}" ]; then
+            bash -c "${CHART_COMMAND}" | tee generate_charts.log
+          fi
+
+          if [ -n "$(git status --porcelain -- "${ANALYSIS_PATH}")" ]; then
+            echo "has_changes=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "has_changes=false" >> "$GITHUB_OUTPUT"
+          fi
+
+          {
+            echo "## Analysis History Update"
+            echo ""
+            echo "- **Trigger**: \`${GITHUB_EVENT_NAME}\`"
+            echo "- **Path**: \`${ANALYSIS_PATH}\`"
+            echo ""
+            echo "### Collector Output"
+            echo '```text'
+            tail -n 20 collect_history.log
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create Pull Request with updated analysis artifacts
+        if: steps.collect.outputs.has_changes == 'true'
+        uses: peter-evans/create-pull-request@3ffccacd46053766916f087ce41d627c0b8cf2d1 # v7
+        with:
+          token: ${{ github.token }}
+          commit-message: ${{ inputs.commit-message }}
+          title: ${{ inputs.pr-title }}
+          body: |
+            Automated update of `${{ inputs.analysis-path }}` historical datasets,
+            reports, and charts.
+
+            - Trigger: `${{ github.event_name }}`
+            - Run ID: `${{ github.run_id }}`
+          branch: ${{ inputs.pr-branch }}
+          base: ${{ inputs.base-branch }}
+          delete-branch: true
+          labels: ${{ inputs.labels }}
+          add-paths: ${{ inputs.analysis-path }}

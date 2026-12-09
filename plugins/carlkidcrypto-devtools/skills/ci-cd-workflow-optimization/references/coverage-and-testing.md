@@ -365,6 +365,26 @@ For repositories shipping a Web Studio or browser-rendered GUI (such as `ezsnmp_
    - **Working Directory & Net-SNMP Env Trap**: Never invoke Meson-built test executables under `valgrind` from the repository root — tests that spawn sibling build binaries (e.g., `test_main_binary` expecting `./ezsnmp_loggerd`) will fail. Always run from inside the Meson build directory (`cd build-valgrind && valgrind ... ./cpp_tests/<bin>`) and export `MIBS=ALL` + `MIBDIRS=$(net-snmp-config --default-mibdirs)`.
 3. **Full `LEAK SUMMARY` Extraction**:
    - Always extract at least 12–15 trailing lines — or reuse `carlkidcrypto/shared-workflows/actions/comment-valgrind@<40-char-sha>` — so `LEAK SUMMARY:` (`definitely lost`, `indirectly lost`, `possibly lost`) AND `ERROR SUMMARY:` both appear in the PR comment table. Truncating to 5–6 lines cuts off right below the leak byte counts.
+4. **Valgrind `possibly lost` Triage Protocol**:
+   - Never diagnose a leak from headline byte totals alone. Download raw Valgrind logs from two runs (`gh run download`) and stack-diff `possibly lost` frames to verify whether any frame belongs to project C++/C code vs. CPython runtime internals.
+   - **Known CPython Baseline**: CPython 3.11–3.13 exhibits ~6.8 MB (~54.6k blocks, ±tens of bytes from `convertenviron`/`marshal.c`/`gc_alloc`) in `possibly lost` at interpreter shutdown; CPython 3.14/3.15 drops this to ~19 KB. Always confirm 0 project frames before opening a C++ leak investigation.
+
+---
+
+### 24. Windows Live Daemon (`snmpd.exe`) Integration Testing
+
+- **Same-Step Process Lifecycle**: GitHub Actions terminates background processes at the end of each step. Start `snmpd.exe` and run `pytest` inside the same `pwsh` step using `try { ... } finally { Stop-Process -Id $proc.Id -Force -ErrorAction SilentlyContinue }`.
+- **OpenSSL 3 Providers**: Export `OPENSSL_MODULES` pointing to the provisioned OpenSSL `ossl-modules` directory so Net-SNMP SNMPv3/legacy crypto initializes cleanly.
+- **IPv4 Loopback**: Target `127.0.0.1` instead of `localhost` on Windows runners to avoid IPv6 `::1` resolution mismatches against an IPv4-only daemon.
+- **64-bit `ctypes` Handle Counts**: Always set `kernel32.GetProcessHandleCount.argtypes = [wintypes.HANDLE, ctypes.POINTER(wintypes.DWORD)]` and `restype = wintypes.BOOL`; omitting `argtypes` truncates 64-bit handles to 32-bit `c_int` (`ERROR_INVALID_HANDLE`).
+
+---
+
+### 25. Historical Analysis, Stdlib-Only SVG Charts & Automated History PRs
+
+- **Zero-Dependency SVG Charts**: Keep `analysis/scripts/` stdlib-only (Python 3.11+) by emitting pure vector SVG charts (`analysis/charts/*.svg`) embedded in `.rst` reports via `.. image:: charts/<name>.svg`. Validate generated SVGs with `xml.etree.ElementTree.parse`.
+- **Targeted PR-Range & Docker-Fallback Gap Backfill**: Support `--pr-min`, `--pr-max`, `--prs <spec>` (e.g., `888-1020,1134-1255`), and optional `--include-docker-fallback` (skipping empty `"No test results found."` comments) to backfill sparse historical windows without exhausting GitHub API rate limits.
+- **Automated History Updates**: Use `carlkidcrypto/shared-workflows/.github/workflows/reusable_auto_analysis_history.yml@<40-char-sha>` (triggered on `release: [published]`, `schedule`, and `workflow_dispatch`) to run the collector + chart generator and open/update a single rolling PR (`automation/update-integration-test-history`) via `peter-evans/create-pull-request` only when `analysis/` changes.
 
 ---
 
