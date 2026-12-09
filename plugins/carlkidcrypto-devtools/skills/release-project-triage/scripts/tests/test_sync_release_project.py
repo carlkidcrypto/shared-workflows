@@ -249,8 +249,10 @@ class TestSyncWorkflowDryRunAndApply:
                 )
             if args[:2] == ["label", "create"]:
                 return subprocess.CompletedProcess(args, 0, "", "")
-            if args[:2] == ["pr", "edit"]:
-                return subprocess.CompletedProcess(args, 0, "", "")
+            if args[:3] == ["api", "-X", "POST"] and args[3].endswith(
+                "/issues/42/labels"
+            ):
+                return subprocess.CompletedProcess(args, 0, "[]", "")
             if args[:2] == ["project", "view"]:
                 return subprocess.CompletedProcess(
                     args,
@@ -286,5 +288,9 @@ class TestSyncWorkflowDryRunAndApply:
         assert result["items"][0]["label_action"] == "labeled"
         assert result["items"][0]["project_action"] == "added"
         assert any(c[:3] == ["label", "create", "area:cpp"] for c in calls)
-        assert any(c[:3] == ["pr", "edit", "42"] for c in calls)
+        assert any(
+            c[:4]
+            == ["api", "-X", "POST", "repos/carlkidcrypto/ezsnmp/issues/42/labels"]
+            for c in calls
+        )
         assert any(c[:3] == ["project", "item-add", "19"] for c in calls)
