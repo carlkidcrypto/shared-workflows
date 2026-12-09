@@ -407,6 +407,13 @@ To install a local `ezsnmp_data_logger` worktree or repository non-editably into
 
 ---
 
+## Windows 11 Desktop Release Verification (Free Standard)
+
+- **Smart App Control & Free Verification**: Unsigned `.exe` installers from GitHub Releases are blocked by Windows 11 Smart App Control. Never bypass Application Control or wire paid code-signing services; document the Smart App Control-safe Windows 11 `pip` wheel install + `--frontend tk` launch path in `README.rst`.
+- **Release Workflow Trust Artifacts**: Desktop release workflows (`build_and_publish_desktop_apps.yml`) should generate and upload `SHA256SUMS.txt`, attach SLSA build provenance via `actions/attest-build-provenance@v2` (`permissions: id-token: write, attestations: write`), and support optional detached GPG signing (`SHA256SUMS.txt` -> `SHA256SUMS.txt.asc`) gated on `secrets.GPG_PRIVATE_KEY` (and optional `secrets.GPG_PASSPHRASE`).
+
+---
+
 ## Bundled Scripts
 
 - `scripts/wt_preflight.sh` — Automates safe Git worktree lifecycle management without modifying or deleting other agents' active worktrees:
