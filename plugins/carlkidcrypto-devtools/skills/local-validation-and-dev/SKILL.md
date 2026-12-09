@@ -173,6 +173,10 @@ Always leave the worktree clean before staging (`git add <file1> <file2>`) and p
 - **Linux Local Toolchain Hygiene**:
   - Set `git config --global init.defaultBranch main` so bare-repo unit tests (e.g., `test_bump_shared_workflows_sha.py`) clone `main` cleanly.
   - Watch for stale `$HOME/.local/bin/{black,pytest}` shims left behind after system Python minor upgrades (`ModuleNotFoundError`), which shadow `/usr/bin` binaries on `PATH`.
+- **Windows 11 + WSL2 (`Ubuntu-24.04`) Execution Pitfalls**:
+  - **Non-Interactive `git push` & `gh`**: Native Windows `git push` can hang on an interactive Credential Manager prompt. Run `git push` and `gh` via WSL2 with `GIT_TERMINAL_PROMPT=0` (`wsl -d Ubuntu-24.04 -- bash -lc "cd ... && GIT_TERMINAL_PROMPT=0 git push ..."`).
+  - **Microsoft Store Python `%LOCALAPPDATA%` Redirection**: Store Python (`py -3.13`) virtualizes `%LOCALAPPDATA%` into `Packages\...\LocalCache\Local\...`. Create native Windows venvs outside `%LOCALAPPDATA%` (e.g., `$env:USERPROFILE\.<app>-venv` or repo-local `.venv-win`).
+  - **Wheel Launch Working Directory**: When launching installed native-extension wheels (`ezsnmp-data-logger-gui`, etc.), set `WorkingDirectory` outside the uncompiled source repo (e.g., `%APPDATA%\EzSnmpDataLogger`) so Python imports the compiled wheel from `site-packages` rather than shadowing it with the source tree.
 - **Docker Static Vendored & Custom-Prefix Net-SNMP Verification (`ezsnmp`)**:
   - Run [verify_docker_netsnmp_build.py](scripts/verify_docker_netsnmp_build.py) to test multi-stage static vendored builds (`ldd` / `readelf -d` zero `libnetsnmp` + zero `RPATH` + live `snmpd`), wheel-cache portability, and non-vendored `EZSNMP_NETSNMP_CONFIG` off `PATH` on Debian trixie:
     ```bash
