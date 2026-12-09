@@ -4,10 +4,13 @@ param(
   [Parameter(Mandatory = $true)]
   [string]$NetSnmpSha256,
   [Parameter(Mandatory = $true)]
-  [string]$Arch
+  [string]$Arch,
+  [Parameter(Mandatory = $false)]
+  [string]$BuildAgent = 'false'
 )
 
 $ErrorActionPreference = 'Stop'
+$shouldBuildAgent = $BuildAgent.Trim().ToLowerInvariant() -in @('1', 'true', 'yes', 'on')
 $netSnmpVersion = $NetSnmpVersion
 $targetArch = $Arch.Trim().ToLowerInvariant()
 switch ($targetArch) {
@@ -36,7 +39,13 @@ $distDir = "C:\ezsnmp-netsnmp-dist\$arch"
 $cachedDll = Join-Path $distDir 'bin\release\netsnmp.dll'
 $cachedLib = Join-Path $distDir 'lib\release\netsnmp.lib'
 $cachedHeader = Join-Path $distDir 'include\net-snmp\net-snmp-config.h'
+$cachedSnmpd = Join-Path $distDir 'bin\release\snmpd.exe'
+$cachedSnmpget = Join-Path $distDir 'bin\release\snmpget.exe'
+$cachedMibs = Join-Path $distDir 'share\snmp\mibs'
 $isCached = (Test-Path $cachedDll) -and (Test-Path $cachedLib) -and (Test-Path $cachedHeader)
+if ($shouldBuildAgent) {
+  $isCached = $isCached -and (Test-Path $cachedSnmpd) -and (Test-Path $cachedSnmpget) -and (Test-Path $cachedMibs)
+}
 
 $workRoot = Join-Path $env:RUNNER_TEMP 'ezsnmp-windows-wheel'
 $sourceRoot = Join-Path $workRoot 'src'
@@ -230,6 +239,7 @@ if ($isCached) {
   $wheelInclude = Join-Path $distDir 'include'
   $wheelLib = Join-Path $distDir 'lib\release'
   $wheelBin = Join-Path $distDir 'bin\release'
+  $wheelMibs = Join-Path $distDir 'share\snmp\mibs'
 } else {
   Invoke-WebRequest -Uri "https://github.com/net-snmp/net-snmp/archive/refs/tags/v$netSnmpVersion.zip" -OutFile $archivePath
 $actualArchiveSha256 = (Get-FileHash -Path $archivePath -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -346,12 +356,14 @@ $hostArch = if ($env:PROCESSOR_ARCHITECTURE -eq 'ARM64') { 'arm64' } else { 'amd
 $vsDevCmdFailedExitCode = 10
 $nmakeCleanFailedExitCode = 11
 $nmakeLibsFailedExitCode = 12
+$nmakeSnmpdFailedExitCode = 13
+$nmakeSnmpgetFailedExitCode = 14
 # Write build commands to a batch file instead of using cmd.exe /s /c with an
 # inline string.  When PowerShell passes the inline string to cmd.exe it wraps
 # it in outer quotes and escapes inner quotes as \" which cmd.exe /s then
 # mis-parses, silently dropping the && chain so nmake is never invoked.
 $batFile = Join-Path $env:RUNNER_TEMP 'build-netsnmp.bat'
-@(
+$batLines = @(
   '@echo off',
   "call `"$vsDevCmd`" -arch=$vsArch -host_arch=$hostArch",
   "if %ERRORLEVEL% neq 0 exit /b $vsDevCmdFailedExitCode",
@@ -360,13 +372,24 @@ $batFile = Join-Path $env:RUNNER_TEMP 'build-netsnmp.bat'
   "if %ERRORLEVEL% neq 0 exit /b $nmakeCleanFailedExitCode",
   'nmake /nologo libs',
   "if %ERRORLEVEL% neq 0 exit /b $nmakeLibsFailedExitCode"
-) | Set-Content -Path $batFile -Encoding ASCII
+)
+if ($shouldBuildAgent) {
+  $batLines += @(
+    'nmake /nologo snmpd',
+    "if %ERRORLEVEL% neq 0 exit /b $nmakeSnmpdFailedExitCode",
+    'nmake /nologo snmpget',
+    "if %ERRORLEVEL% neq 0 exit /b $nmakeSnmpgetFailedExitCode"
+  )
+}
+$batLines | Set-Content -Path $batFile -Encoding ASCII
 cmd.exe /c $batFile
 if ($LASTEXITCODE -ne 0) {
   switch ($LASTEXITCODE) {
     $vsDevCmdFailedExitCode { throw "Activating the Visual Studio build environment with VsDevCmd.bat failed." }
     $nmakeCleanFailedExitCode { throw "Running 'nmake /nologo clean' for Net-SNMP failed." }
     $nmakeLibsFailedExitCode { throw "Running 'nmake /nologo libs' for Net-SNMP failed." }
+    $nmakeSnmpdFailedExitCode { throw "Running 'nmake /nologo snmpd' for Net-SNMP failed." }
+    $nmakeSnmpgetFailedExitCode { throw "Running 'nmake /nologo snmpget' for Net-SNMP failed." }
     default { throw "Building Net-SNMP on Windows failed with unexpected exit code $LASTEXITCODE." }
   }
 }
@@ -375,6 +398,7 @@ Pop-Location
 $wheelInclude = Join-Path $installRoot 'include'
 $wheelLib = Join-Path $installRoot 'lib\release'
 $wheelBin = Join-Path $installRoot 'bin\release'
+$wheelMibs = Join-Path $installRoot 'share\snmp\mibs'
 
 New-Item -ItemType Directory -Force -Path $wheelInclude, $wheelLib, $wheelBin | Out-Null
 Copy-Item -Path (Join-Path $netSnmpSource.FullName 'include\net-snmp') -Destination $wheelInclude -Recurse -Force
@@ -383,6 +407,15 @@ Copy-Item -Path (Join-Path $netSnmpSource.FullName 'win32\net-snmp\library') -De
 Copy-Item -Path (Join-Path $netSnmpSource.FullName 'win32\net-snmp\*.h') -Destination (Join-Path $wheelInclude 'net-snmp') -Force
 Copy-Item -Path (Join-Path $netSnmpSource.FullName 'win32\lib\release\netsnmp.lib') -Destination $wheelLib -Force
 Copy-Item -Path (Join-Path $netSnmpSource.FullName 'win32\bin\release\netsnmp.dll') -Destination $wheelBin -Force
+if ($shouldBuildAgent) {
+  Copy-Item -Path (Join-Path $netSnmpSource.FullName 'win32\bin\release\snmpd.exe') -Destination $wheelBin -Force
+  Copy-Item -Path (Join-Path $netSnmpSource.FullName 'win32\bin\release\snmpget.exe') -Destination $wheelBin -Force
+  $sourceMibs = Join-Path $netSnmpSource.FullName 'mibs'
+  if (Test-Path $sourceMibs) {
+    New-Item -ItemType Directory -Force -Path $wheelMibs | Out-Null
+    Copy-Item -Path (Join-Path $sourceMibs '*.txt') -Destination $wheelMibs -Force
+  }
+}
 
   New-Item -ItemType Directory -Force -Path $distDir | Out-Null
   Copy-Item -Path (Join-Path $installRoot '*') -Destination $distDir -Recurse -Force
@@ -396,3 +429,8 @@ Add-Content -Path $env:GITHUB_ENV -Value "EZSNMP_OPENSSL_BIN_DIR=$opensslBin"
 Add-Content -Path $env:GITHUB_ENV -Value "EZSNMP_OPENSSL_INCLUDE_DIR=$opensslInclude"
 Add-Content -Path $env:GITHUB_ENV -Value "EZSNMP_OPENSSL_LIB_DIR=$opensslLib"
 Add-Content -Path $env:GITHUB_ENV -Value "CIBW_ARCHS_WINDOWS=$cibwArch"
+if ($shouldBuildAgent) {
+  Add-Content -Path $env:GITHUB_ENV -Value "EZSNMP_NETSNMP_MIBDIRS=$wheelMibs"
+  Add-Content -Path $env:GITHUB_ENV -Value "EZSNMP_NETSNMP_SNMPD_EXE=$(Join-Path $wheelBin 'snmpd.exe')"
+  Add-Content -Path $env:GITHUB_ENV -Value "EZSNMP_NETSNMP_SNMPGET_EXE=$(Join-Path $wheelBin 'snmpget.exe')"
+}
