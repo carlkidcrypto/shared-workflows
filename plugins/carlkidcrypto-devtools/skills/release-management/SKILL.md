@@ -121,3 +121,13 @@ Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight
 - `scripts/post_release_check.py` — Verifies `release`-event workflow runs, live PyPI/npm/NuGet/GitHub Release assets, and optionally backfills release notes (`--repo`, `--tag`, `--update-notes`, `--json`).
 - `scripts/calsemver_release_helper.py` — Parses/normalizes CalSemVer versions across PEP 440, SemVer 2.0.0, and Sphinx tags, and discovers local Sphinx Python 3.13/3.14 venvs.
 - `scripts/update_local_desktop.sh` — Non-editable local desktop app install & smoke test (`--source-dir`, `--python`, `--ezsnmp-spec`).
+
+## Dependency-Ordered Fleet Releases & Pre-Publish Gates
+
+- **Bottom-Up Release Sequencing**: Always merge and publish PyPI/npm packages strictly in dependency order:
+  1. **Base layer**: `ezsnmp`, `purpleair_api`, `os-specific-runner` (verify PyPI/npm wheels are live).
+  2. **Data loggers**: `ezsnmp_data_logger`, `purpleair_data_logger` (bump upstream pins to published base-layer tags; verify `python_tests/test_desktop_packaging.py` has no stale hardcoded `YYYY.MM` or `format_msix_version()` expectations mangled by `bump_version.sh`).
+  3. **Downstream containers/plugins**: `purpleair-matterbridge` (only bump `docker/requirements.txt` with `--no-build --require-hashes` after `purpleair_api` and `purpleair_data_logger` wheels are live on PyPI, and match `docker/Dockerfile` `uv venv --python <X.Y>` to the highest Python version with published `manylinux` wheels on PyPI).
+- **Mandatory `README.rst` `twine check` Gate Before Release**: Always run `validate_readme_rst.py --skip-urls README.rst` before opening or merging release PRs. Heading underline level skips (e.g. `~` when established levels are `= - ^`) fail `Publish distribution to TestPyPI`/`PyPI` at `twine check`.
+- **Audit `release`-Event Runs Too**: When checking post-merge CI failures, query `gh run list --limit 15` across **all events** (not just `--branch main`) so `release`-triggered workflows (`Build and Publish Docker Image`, `PyPI Distributions`, `Auto Update Release Notes`) are never missed.
+- **Zsh Targeted Staging in Loops**: In macOS `zsh`, never run `git add $files` on a newline-delimited variable; always use `git diff --name-only | xargs git add`.
