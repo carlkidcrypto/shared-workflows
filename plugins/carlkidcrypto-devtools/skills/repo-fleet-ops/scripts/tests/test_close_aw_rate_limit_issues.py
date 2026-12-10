@@ -94,6 +94,35 @@ class TestIssueClassification:
         )
         assert mod.is_copilot_429_issue(issue) is False
 
+    def test_matches_request_rejected_with_http_429_metadata(self) -> None:
+        issue = _make_issue(
+            title="[aw] Coverage Autofix C++: had a request rejected",
+            body=(
+                "> [!WARNING]\n> **Threat detection engine error**\n"
+                "Engine HTTP error codes: 429\n"
+                "Last engine error type: unknown\n"
+                "gh-aw-workflow-id: coverage_autofix_cpp\n"
+            ),
+            author="app/github-actions",
+            labels=["agentic-workflows"],
+        )
+        assert mod.is_copilot_429_issue(issue) is True
+        assert mod.has_structured_429_metadata(issue["body"]) is True
+
+    def test_rejects_request_rejected_without_429_code(self) -> None:
+        issue = _make_issue(
+            title="[aw] Coverage Autofix C++: had a request rejected",
+            body=(
+                "Engine HTTP error codes: 400\n"
+                "Last engine error type: bad_request\n"
+                "gh-aw-workflow-id: coverage_autofix_cpp\n"
+            ),
+            author="app/github-actions",
+            labels=["agentic-workflows"],
+        )
+        assert mod.is_copilot_429_issue(issue) is False
+        assert mod.has_structured_429_metadata(issue["body"]) is False
+
 
 class TestRunIdAndLogVerification:
     """Tests for extract_run_id and verify_run_logs_429."""

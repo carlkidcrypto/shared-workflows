@@ -98,10 +98,19 @@ def is_copilot_429_issue(issue: Dict[str, Any]) -> bool:
         return False
     if "hit engine rate limit (http 429)" in title.lower():
         return True
-    return (
-        "engine_rate_limit_429" in body
-        and "engine: copilot" in body
-        and "gh-aw-failure-issue: true" in body
+    lowered_body = body.lower()
+    if (
+        "engine_rate_limit_429" in lowered_body
+        and "engine: copilot" in lowered_body
+        and "gh-aw-failure-issue: true" in lowered_body
+    ):
+        return True
+    # Newer gh-aw failure format: "[aw] <Workflow>: had a request rejected"
+    # with "Engine HTTP error codes: 429" (Last engine error type: unknown).
+    return "engine http error codes: 429" in lowered_body and (
+        "had a request rejected" in title.lower()
+        or "gh-aw-failure-issue: true" in lowered_body
+        or "gh-aw-workflow-id:" in lowered_body
     )
 
 
@@ -114,10 +123,10 @@ def extract_run_id(body: str) -> Optional[str]:
 def has_structured_429_metadata(body: str) -> bool:
     """Return True if the gh-aw issue body carries verified HTTP 429 runtime evidence."""
     lowered = (body or "").lower()
-    return (
+    return "engine http error codes: 429" in lowered and (
         "gh-aw-failure-issue: true" in lowered
-        and "engine_rate_limit_429" in lowered
-        and "engine http error codes: 429" in lowered
+        or "gh-aw-workflow-id:" in lowered
+        or "engine_rate_limit_429" in lowered
     )
 
 
