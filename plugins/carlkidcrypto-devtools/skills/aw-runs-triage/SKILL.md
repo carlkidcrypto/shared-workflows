@@ -43,7 +43,7 @@ python3 plugins/carlkidcrypto-devtools/skills/aw-runs-triage/scripts/audit_aw_tr
 The script groups comments by `(repo, issue_kind, workflow)` and classifies each workflow's latest run into:
 - `TRUE_NOOP`: `reported_no_action` outcome, `agent` job `success`, no error markers found.
 - `FALSE_NOOP_SUSPECT`: `incomplete` outcome, non-success `agent` job, or firewall/DIFC/permission/tool-error markers found in failed logs.
-- `RATE_LIMITED_429`: Confirmed Copilot HTTP `429` / `quota_exceeded` / `ai_credits_rate_limit_error`.
+- `RATE_LIMITED_429`: Confirmed Copilot HTTP `429` / `quota_exceeded` / `ai_credits_rate_limit_error` (including newer `gh-aw` `[aw] <Workflow>: had a request rejected` issues with `Engine HTTP error codes: 429` and `Last engine error type: unknown`).
 - `DETECTION_FAILURE_NON_429`: `detector_execution_failure` without HTTP 429 markers — likely a `detection` or `agent` misconfiguration.
 - `THREAT_WARNING`: Threat detection produced a `warning` / `threat_detected` finding — requires immediate security review.
 
