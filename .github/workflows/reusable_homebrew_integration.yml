@@ -1,0 +1,143 @@
+---
+name: Reusable Vanilla Homebrew Integration Tests
+
+on:
+  workflow_call:
+    inputs:
+      tap-repo:
+        description: Homebrew tap repository in owner/repo format (e.g. carlkidcrypto/ezsnmp)
+        required: true
+        type: string
+      formula-name:
+        description: Homebrew formula name to install from the tap (e.g. ezsnmp)
+        required: true
+        type: string
+      verify-script:
+        description: Repository-relative path to the verification Python script
+        required: false
+        type: string
+        default: '.github/scripts/verify_wheel_install.py'
+      version:
+        description: Optional exact package version expected to be installed (defaults to any)
+        required: false
+        type: string
+        default: ''
+      os-list:
+        description: JSON array of vanilla GitHub-hosted runner OS labels
+        required: false
+        type: string
+        default: '["ubuntu-latest", "macos-latest"]'
+      run-brew-test:
+        description: Whether to run `brew test <tap>/<formula>` after installation
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+jobs:
+  verify-homebrew:
+    name: Verify Homebrew Formula (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJson(inputs.os-list) }}
+
+    steps:
+      - name: Checkout Verification Script Only
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          sparse-checkout: |
+            ${{ inputs.verify-script }}
+          sparse-checkout-cone-mode: false
+
+      - name: Set up Homebrew
+        uses: Homebrew/actions/setup-homebrew@8f7ee6bcc045d8ec1a9177445a0ace186f166508  # main
+
+      - name: Tap and Install Published Homebrew Formula
+        shell: bash
+        env:
+          TAP_REPO: ${{ inputs.tap-repo }}
+          FORMULA_NAME: ${{ inputs.formula-name }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          set -euo pipefail
+          brew --version
+          brew tap "${TAP_REPO}"
+          for attempt in 1 2 3; do
+            echo "Attempt ${attempt}/3: brew install ${TAP_REPO}/${FORMULA_NAME}"
+            if brew install "${TAP_REPO}/${FORMULA_NAME}"; then
+              break
+            fi
+            if [ "${attempt}" -eq 3 ]; then
+              echo "::error::Failed to install ${TAP_REPO}/${FORMULA_NAME} via Homebrew after 3 attempts."
+              exit 1
+            fi
+            sleep $((attempt * 15))
+          done
+          brew link --overwrite "${FORMULA_NAME}" 2>/dev/null || true
+          brew info "${TAP_REPO}/${FORMULA_NAME}"
+
+      - name: Run Homebrew Formula Test
+        if: inputs.run-brew-test
+        shell: bash
+        env:
+          TAP_REPO: ${{ inputs.tap-repo }}
+          FORMULA_NAME: ${{ inputs.formula-name }}
+          HOMEBREW_NO_AUTO_UPDATE: '1'
+        run: |
+          set -euo pipefail
+          brew test "${TAP_REPO}/${FORMULA_NAME}"
+
+      - name: Run Vanilla Homebrew Verification Script
+        shell: bash
+        env:
+          FORMULA_NAME: ${{ inputs.formula-name }}
+          VERIFY_SCRIPT: ${{ inputs.verify-script }}
+          TARGET_VERSION: ${{ inputs.version }}
+          REPO_ROOT: ${{ github.workspace }}
+        run: |
+          set -euo pipefail
+          FORMULA_PREFIX="$(brew --prefix "${FORMULA_NAME}")"
+          PY_VER="$(
+            find "${FORMULA_PREFIX}/lib" -maxdepth 1 -type d -name 'python*' -exec basename {} \; \
+              | sed 's/^python//' \
+              | sort -V \
+              | tail -n 1
+          )"
+          if [ -z "${PY_VER}" ]; then
+            echo "::error::Could not detect installed pythonX.Y directory under ${FORMULA_PREFIX}/lib"
+            exit 1
+          fi
+          SITE_PACKAGES="${FORMULA_PREFIX}/lib/python${PY_VER}/site-packages"
+          echo "Detected Homebrew formula prefix: ${FORMULA_PREFIX}"
+          echo "Detected Python version: ${PY_VER}"
+          echo "Detected site-packages: ${SITE_PACKAGES}"
+
+          PYTHON_BIN=""
+          if BREW_PY_PREFIX="$(brew --prefix "python@${PY_VER}" 2>/dev/null)" && [ -x "${BREW_PY_PREFIX}/bin/python3" ]; then
+            PYTHON_BIN="${BREW_PY_PREFIX}/bin/python3"
+          elif command -v "python${PY_VER}" >/dev/null 2>&1; then
+            PYTHON_BIN="$(command -v "python${PY_VER}")"
+          else
+            PYTHON_BIN="$(command -v python3)"
+          fi
+          echo "Selected Python interpreter: ${PYTHON_BIN} ($("${PYTHON_BIN}" --version))"
+
+          cp "${REPO_ROOT}/${VERIFY_SCRIPT}" "${RUNNER_TEMP}/verify_homebrew_install.py"
+          cd "${RUNNER_TEMP}"
+
+          args=(--repo-root "${REPO_ROOT}")
+          if [ -n "${TARGET_VERSION}" ]; then
+            args+=(--expected-version "${TARGET_VERSION}")
+          fi
+
+          if "${PYTHON_BIN}" "${RUNNER_TEMP}/verify_homebrew_install.py" "${args[@]}"; then
+            echo "Direct Homebrew Python verification succeeded without PYTHONPATH override."
+          else
+            echo "Direct import did not resolve formula site-packages; retrying with documented PYTHONPATH caveat..."
+            PYTHONPATH="${SITE_PACKAGES}${PYTHONPATH:+:${PYTHONPATH}}" \
+              "${PYTHON_BIN}" "${RUNNER_TEMP}/verify_homebrew_install.py" "${args[@]}"
+          fi
