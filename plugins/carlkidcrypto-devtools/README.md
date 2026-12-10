@@ -10,6 +10,7 @@ Cross-IDE **Agent Plugins 1.0** bundle packaging `carlkidcrypto` ecosystem skill
 - `release-management` — CalSemVer release bumps, `release_tools/`, worktree preflight, and desktop packaging.
 - `release-project-triage` — Release-window issue/PR discovery, standardized searchable type/area labeling, and open GitHub Project V2 syncing.
 - `sonarqube-quality-remediation` — SonarQube Cloud Automatic Analysis triage and remediation.
+- `security-vulnerability-triage` — Fleet-wide GitHub Dependabot, Code Scanning (CodeQL), and Secret Scanning alert auditing, manifest-grouped remediation (npm overrides, pip/go/nuget bumps), and PR creation.
 - `gemini-spark-blog` — End-to-end Google Drive / Gemini Spark blog ingestion, technical accuracy auditing, Sphinx/Furo builds, and stacked PR rebasing.
 - `repo-fleet-ops` — Fleet-wide PR/CI/release audits, `shared-workflows` SHA propagation, cross-repo config synchronization, and workspace status/test dispatch.
 - `local-validation-and-dev` — Local macOS/Linux/WSL2 toolchain preflight, worktree isolation, multi-language linting/testing, and consolidated repository personas (`The Scribe`).
@@ -32,6 +33,7 @@ Cross-IDE **Agent Plugins 1.0** bundle packaging `carlkidcrypto` ecosystem skill
 - `skills/release-management/scripts/update_local_desktop.sh` — Non-editably installs desktop apps into Framework Python 3.13, cleans build artifacts, and runs import/CLI smoke tests.
 - `skills/release-project-triage/scripts/sync_release_project.py` — Discovers issues/PRs between release tags, applies searchable type/area labels, and idempotently adds them to an open GitHub Project V2.
 - `skills/sonarqube-quality-remediation/scripts/sonar_triage.py` — SonarCloud Quality Gate, issue, hotspot, and coverage/duplication CLI.
+- `skills/security-vulnerability-triage/scripts/audit_security_alerts.py` — Fleet-wide GitHub Dependabot, Code Scanning, and Secret Scanning alert auditor with manifest/package grouping and severity filtering.
 - `skills/gemini-spark-blog/scripts/` — Blog workflow helpers (`sync_drive_post.py`, canonical 1887-line `validate_blog_code.py`, `rebase_stack.py`).
 - `skills/repo-fleet-ops/scripts/close_aw_rate_limit_issues.py` — Scans and closes verified `gh-aw` Copilot HTTP 429 rate-limit failure issues across `carlkidcrypto` repositories.
 - `skills/aw-runs-triage/scripts/audit_aw_tracking_issues.py` — Audits open `[aw] No-Op Runs` and `[aw] Detection Runs` tracking issues across `carlkidcrypto` repositories, classifies each workflow's latest run, and (with `--apply`) closes fully verified issues with an explanatory summary comment.
