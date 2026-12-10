@@ -65,7 +65,11 @@ jobs:
         run: |
           set -euo pipefail
           brew --version
-          brew tap "${TAP_REPO}"
+          if [[ "${TAP_REPO}" == */homebrew-* ]]; then
+            brew tap "${TAP_REPO}"
+          else
+            brew tap "${TAP_REPO}" "https://github.com/${TAP_REPO}.git"
+          fi
           for attempt in 1 2 3; do
             echo "Attempt ${attempt}/3: brew install ${TAP_REPO}/${FORMULA_NAME}"
             if brew install "${TAP_REPO}/${FORMULA_NAME}"; then
