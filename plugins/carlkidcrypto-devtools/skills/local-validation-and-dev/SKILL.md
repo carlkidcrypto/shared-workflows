@@ -105,6 +105,7 @@ Available flags for `validate_local.py`:
 - `--skip-cpp`: Skip `clang-format` and `meson` setup/compile/test.
 - `--skip-docs`: Skip `doxygen` and `sphinx-build`.
 - `--skip-workflows`: Skip `yamllint` and `actionlint`.
+- `--no-werror`: Disable `--werror` during Meson C++ setup (enabled by default to match CI).
 - `--keep-artifacts`: Keep temporary build/doc directories after validation.
 
 Manual equivalent sequence:
@@ -131,9 +132,9 @@ Manual equivalent sequence:
    python3 setup.py build_ext --inplace && pytest
    ```
    *(For unittest-based suites: `cd tests && python3 -m unittest`. Target ~500 lines per test module and split thematic suites before reaching 1,000 lines.)*
-6. **C++ Meson build & test suite**:
+6. **C++ Meson build & test suite** (pass `cpp_tests` when `meson.build` lives under `cpp_tests/`):
    ```bash
-   meson setup .meson_build_validate
+   meson setup .meson_build_validate cpp_tests --werror
    meson compile -C .meson_build_validate
    meson test -C .meson_build_validate --print-errorlogs
    ```
@@ -163,6 +164,14 @@ Always leave the worktree clean before staging (`git add <file1> <file2>`) and p
 - **Net-SNMP `snmp_parse_args()` `getopt()` Reset & Thread Safety (C++)**:
   - Reset glibc `getopt()` state with `optind = 0;` before `snmp_parse_args()` on Linux (and `optind = 1; optreset = 1;` on BSD/macOS) so repeated in-process calls re-initialize internal parser state cleanly.
   - Guard `snmp_parse_args()` calls with `std::scoped_lock(g_netsnmp_setup_mutex, g_netsnmp_mib_mutex)` to prevent concurrent threads from racing on global Net-SNMP `getopt()` and MIB initialization state.
+- **Windows MSVC `<windows.h>` `min`/`max` Macro Collision**:
+  - Net-SNMP headers on Windows pull in `<windows.h>`, which defines `min`/`max` macros and breaks `std::min(...)` / `std::max(...)` with `error C2589: '(': illegal token on right side of '::'`.
+  - Always parenthesize `(std::min)(a, b)` and `(std::max)(a, b)` in C++ sources compiled on Windows.
+- **`-Werror` Scope Policy**:
+  - Enforce `--werror` locally and in CI for **hand-authored C++ sources and `cpp_tests/`**.
+  - **Never** enable `-Werror` by default in `setup.py` / user sdist builds, on SWIG-generated `*_wrap.cxx`, or on patched upstream Net-SNMP C sources (`net-snmp-*-final-patched/`), where newer compilers or third-party headers cause false-positive build breaks.
+- **Semantic Merge-Up Verification**:
+  - After merging `main` into a long-lived feature branch, compile all `cpp_tests` targets with `--werror` and check newly added tests from `main` for deprecated API calls or hardcoded attribute/property counts (e.g., `SESSION_PROPERTIES`).
 - **Windows `pytest` `os.name` Monkeypatching (`NotImplementedError`)**:
   - Never use `monkeypatch.setattr(os, "name", "posix")` in tests that run on Windows: `pathlib.Path()` checks `os.name`, and mutating `os.name` globally causes `pathlib.Path(...)` calls on Windows to fail with `NotImplementedError: cannot instantiate 'PosixPath'`.
   - Instead, patch an `os` module proxy onto the target module under test (e.g., `monkeypatch.setattr(target_module, "os", _OsProxy(os, name="posix"))`) so `pathlib` and the test runner continue to see the real `os.name`.

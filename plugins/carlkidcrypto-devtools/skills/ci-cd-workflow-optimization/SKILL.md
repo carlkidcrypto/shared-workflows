@@ -154,3 +154,10 @@ When updating shared workflows, composite actions, `gh-aw` fragments, or `carlki
 
 - **Self-Healing macOS Net-SNMP Cache (`tests_cpp_native.yml`)**: Cached `/tmp/netsnmp-5.10/lib/pkgconfig/netsnmp.pc` can embed a runner-specific `/opt/homebrew/Cellar/openssl@*/.../lib` path that disappears after runner image updates (`ld: library 'ssl' not found`). Before invoking `prepare_macos_netsnmp.sh`, verify every `/opt/homebrew/Cellar/openssl*` path in `netsnmp.pc` exists; if any is missing, delete `/tmp/netsnmp-5.10` and `cpp_tests/build` to force a clean rebuild.
 - **PowerShell-Native Fallback in `os-specific-runner` Windows Blocks**: Never use bash `&&`, `||`, or `(cmd1 || cmd2)` subshells in `windows:` blocks (PowerShell 5.1 rejects them). Temporarily set `$ErrorActionPreference = 'Continue'`, check `if ($LASTEXITCODE -ne 0)` to run the fallback (e.g. `pip install ./third_party/purpleair_api/python`), then restore `$ErrorActionPreference = 'Stop'`.
+
+## Docker Image Slimming & OCI Compression
+
+- **Use `uv python install` Over Source-Compiled CPython**: Install managed multi-version Python toolchains via `uv python install` instead of compiling CPython from source, and drop CPython-only build dependencies (`libbz2-dev`, `libreadline-dev`, `libsqlite3-dev`, `libffi-dev`, `liblzma-dev`, `tk-dev`, etc.) while keeping `gdb` for in-container debugging.
+- **BuildKit Bind Mounts & Same-Layer Pruning**: Declare `# syntax=docker/dockerfile:1`, use `RUN --mount=type=bind,source=...,target=...` for transient build inputs instead of `COPY`, pass `--no-cache-dir` to `pip`, and clean package/build caches in the same `RUN` layer.
+- **Slim Base Images & Local Validation**: Prefer slim base images (e.g., `debian:13-slim`) and validate locally with `docker build` + in-container tests before stacking follow-up PRs.
+- **OCI `zstd` Registry Compression**: Enable `zstd` layer compression (`outputs: type=registry,oci-mediatypes=true,compression=zstd,compression-level=9,force-compression=true`) on `docker/build-push-action` (or pass `compression: zstd` to `reusable_docker_publish.yml`) for faster pulls and smaller registry footprints.

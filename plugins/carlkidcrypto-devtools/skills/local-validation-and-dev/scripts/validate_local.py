@@ -286,16 +286,23 @@ def validate_repo(args: argparse.Namespace) -> int:
                 results.append(("pytest", "SKIP"))
 
         # 5. C++ Meson build & test
-        if args.skip_cpp or not (repo / "meson.build").is_file():
+        meson_src = next(
+            (d for d in (repo, repo / "cpp_tests") if (d / "meson.build").is_file()),
+            None,
+        )
+        if args.skip_cpp or meson_src is None:
             results.append(("meson", "SKIP"))
         else:
             meson_dir = repo / MESON_BUILD_DIR
             created_dirs.append(meson_dir)
             if meson_dir.exists():
                 shutil.rmtree(meson_dir)
-            setup_res = run_step(
-                "meson setup", ["meson", "setup", MESON_BUILD_DIR], repo, env
-            )
+            setup_cmd = ["meson", "setup", MESON_BUILD_DIR]
+            if meson_src != repo:
+                setup_cmd.append(str(meson_src.relative_to(repo)))
+            if not args.no_werror:
+                setup_cmd.append("--werror")
+            setup_res = run_step("meson setup", setup_cmd, repo, env)
             results.append(setup_res)
             if setup_res[1] == "PASS":
                 compile_res = run_step(
@@ -412,6 +419,11 @@ def parse_args() -> argparse.Namespace:
         "--skip-workflows",
         action="store_true",
         help="Skip yamllint and actionlint workflow checks",
+    )
+    parser.add_argument(
+        "--no-werror",
+        action="store_true",
+        help="Disable --werror during Meson C++ setup (default: enabled to match CI)",
     )
     parser.add_argument(
         "--keep-artifacts",

@@ -54,6 +54,11 @@ on:
         required: false
         type: string
         default: 'docker'
+      compression:
+        description: Optional layer compression algorithm ('gzip' or 'zstd')
+        required: false
+        type: string
+        default: 'gzip'
       timeout-minutes:
         description: Job timeout in minutes
         required: false
@@ -138,5 +143,8 @@ jobs:
           tags: ${{ steps.tags.outputs.docker_tags }}
           labels: ${{ inputs.labels }}
           build-args: ${{ inputs.build-args }}
+          outputs: >-
+            ${{ inputs.push && inputs.compression == 'zstd' &&
+            'type=registry,oci-mediatypes=true,compression=zstd,compression-level=9,force-compression=true' || '' }}
           cache-from: type=gha,scope=${{ inputs.cache-scope }}
           cache-to: type=gha,mode=max,scope=${{ inputs.cache-scope }}
