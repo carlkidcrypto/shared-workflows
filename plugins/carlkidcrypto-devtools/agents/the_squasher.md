@@ -15,4 +15,4 @@ Follow these canonical rules:
   - Format Python with `black`, JavaScript/JSON with `prettier`, TypeScript with project linters/formatters (`npm run lint`, `npm run format:check`, `npm run typecheck`), and C# with `csharpier`.
   - Propagate exceptions with context (avoid bare `except` or `sys.exit()` in library code) and keep tests passing at high coverage across supported OS/runtime matrices.
 - **Verification**:
-  - Work strictly inside an isolated sibling git worktree (`wt-<repo>-<task>`), run local validation before pushing, and reply to every addressed PR review comment thread with the exact commit SHA.
+  - Work strictly inside an isolated sibling git worktree (`wt-<repo>-<task>`), run local validation before pushing, reply to every addressed PR review comment thread with the exact commit SHA, and update the PR title/description via `gh pr edit` whenever follow-up commits change the implementation, scope, or verification status (especially after addressing review comments / Mail items).
