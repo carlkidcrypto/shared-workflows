@@ -1,0 +1,137 @@
+---
+name: Bump Consumer Shared Workflows
+
+on:
+  schedule:
+    - cron: '0 10 * * 1'
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: Preview updates without pushing or opening PRs
+        required: false
+        type: boolean
+        default: false
+      repos:
+        description: Comma-separated consumer repository names
+        required: false
+        type: string
+        default: >-
+          ezsnmp,ezsnmp_data_logger,purpleair_api,purpleair_data_logger,
+          purpleair-matterbridge,carlkidcrypto.github.io,os-specific-runner
+
+permissions:
+  contents: read
+
+jobs:
+  bump-consumers:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout shared-workflows
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          path: shared-workflows
+
+      - name: Setup Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Setup gh-aw CLI
+        uses: github/gh-aw-actions/setup-cli@77d9990c6365a3aec005be071518ac236abafce5  # v1.4.8
+        with:
+          version: v0.89.21
+
+      - name: Bump consumer repositories
+        env:
+          GH_TOKEN: ${{ secrets.FLEET_PR_TOKEN || github.token }}
+          DRY_RUN: ${{ inputs.dry_run || 'false' }}
+          REPOS_INPUT: ${{ inputs.repos || 'ezsnmp,ezsnmp_data_logger,purpleair_api,purpleair_data_logger,purpleair-matterbridge,carlkidcrypto.github.io,os-specific-runner' }}
+        run: |
+          set -euo pipefail
+          TARGET_SHA=$(git -C shared-workflows rev-parse HEAD)
+          SHORT_SHA=${TARGET_SHA:0:12}
+          BRANCH="chore/bump-shared-workflows"
+          echo "Target shared-workflows SHA: ${TARGET_SHA}"
+
+          git config --global user.name "github-actions[bot]"
+          git config --global user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          mkdir -p work
+          IFS=',' read -ra REPO_LIST <<< "${REPOS_INPUT}"
+          for raw_repo in "${REPO_LIST[@]}"; do
+            repo=$(echo "$raw_repo" | xargs)
+            [ -z "$repo" ] && continue
+            echo "=== Processing carlkidcrypto/${repo} ==="
+            rm -rf "work/${repo}"
+            gh repo clone "carlkidcrypto/${repo}" "work/${repo}" -- --depth=20
+
+            pushd "work/${repo}" > /dev/null
+            OPEN_PR=$(gh pr list --repo "carlkidcrypto/${repo}" --state open --head "${BRANCH}" --json number -q '.[0].number // empty')
+            if [ -n "$OPEN_PR" ] && git ls-remote --exit-code --heads origin "${BRANCH}" > /dev/null 2>&1; then
+              git fetch origin "${BRANCH}"
+              git checkout -b "${BRANCH}" "origin/${BRANCH}"
+              git merge --no-edit origin/main || { echo "::warning::Merge conflict in ${repo} PR #${OPEN_PR}; skipping"; popd > /dev/null; continue; }
+            else
+              git checkout -b "${BRANCH}" origin/main
+            fi
+
+            python3 - "$TARGET_SHA" <<'PY'
+          import re
+          import sys
+          from pathlib import Path
+
+          sha = sys.argv[1]
+          pin_re = re.compile(r"(carlkidcrypto/shared-workflows(?:/[^\s@'\"]+)?@)([0-9a-f]{7,40})")
+          shim_re = re.compile(r'(SHARED_WORKFLOWS_SHA="\$\{SHARED_WORKFLOWS_SHA:-)([0-9a-f]{40}|REPLACE_WITH_40_CHAR_SHA)(\}")')
+
+          targets = list(Path(".github/workflows").glob("*.yml")) + list(Path(".github/workflows").glob("*.yaml")) + list(Path(".github/workflows").glob("*.md")) + list(Path(".github/actions").glob("*/action.yml")) + list(Path(".github/actions").glob("*/action.yaml"))
+          for p in targets:
+              if p.name.endswith((".lock.yml", ".lock.yaml")) or p.name == "agentics-maintenance.yml" or not p.is_file():
+                  continue
+              txt = p.read_text(encoding="utf-8")
+              new_txt = pin_re.sub(rf"\g<1>{sha}", txt)
+              if new_txt != txt:
+                  p.write_text(new_txt, encoding="utf-8")
+
+          rel_sh = Path("release_tools/release.sh")
+          if rel_sh.is_file() and not rel_sh.is_symlink():
+              txt = rel_sh.read_text(encoding="utf-8")
+              new_txt = shim_re.sub(rf"\g<1>{sha}\g<3>", txt)
+              if new_txt != txt:
+                  rel_sh.write_text(new_txt, encoding="utf-8")
+          PY
+
+            if compgen -G ".github/workflows/*.md" > /dev/null && ! git diff --quiet -- .github/workflows/*.md; then
+              gh aw compile --validate
+              if [ -d ".github/aw/imports/carlkidcrypto/shared-workflows" ]; then
+                find ".github/aw/imports/carlkidcrypto/shared-workflows" -mindepth 1 -maxdepth 1 -type d ! -name "${TARGET_SHA}" -exec rm -rf {} +
+              fi
+            fi
+
+            if [ -z "$(git status --porcelain)" ]; then
+              echo "${repo}: already at ${SHORT_SHA}."
+              popd > /dev/null
+              continue
+            fi
+
+            if [ "$DRY_RUN" = "true" ]; then
+              echo "${repo}: dry-run changes:"
+              git status -s
+              popd > /dev/null
+              continue
+            fi
+
+            git diff --name-only | xargs -r git add
+            git ls-files --others --exclude-standard | xargs -r git add
+            git commit -m "chore(ci): bump carlkidcrypto/shared-workflows to ${SHORT_SHA}"
+            git push -u origin "${BRANCH}"
+
+            TITLE="chore(ci): bump carlkidcrypto/shared-workflows to ${SHORT_SHA}"
+            BODY="Automated weekly bump of \`carlkidcrypto/shared-workflows\` pins to \`${TARGET_SHA}\` (including \`gh aw compile --validate\` and import pruning)."
+            if [ -n "$OPEN_PR" ]; then
+              gh pr edit "$OPEN_PR" --repo "carlkidcrypto/${repo}" --title "$TITLE" --body "$BODY"
+            else
+              gh pr create --repo "carlkidcrypto/${repo}" --base main --head "${BRANCH}" --title "$TITLE" --body "$BODY"
+            fi
+            popd > /dev/null
+          done
