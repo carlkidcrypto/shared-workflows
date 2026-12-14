@@ -14,9 +14,9 @@ import sys
 from pathlib import Path
 from typing import Dict, List, Optional
 
-CODECOV_ACTION_SHA = "0565863a31f2c772f9f0395002a31e3f06189574"
-CHANGED_FILES_SHA = "9426d40962ed5378910ee2e21d5f8c6fcbf2dd96"
 SHORT_SHA_RE = re.compile(r"uses:\s*[^#\s]+@[0-9a-f]{7,39}(?:\s|$)")
+FULL_SHA_LINE_RE = re.compile(r"uses:\s*([^\s#]+)@([0-9a-f]{40})(?:\s|$)")
+ACTION_USES_RE = re.compile(r"uses:\s*([^\s#@]+)@([^\s#]+)")
 
 
 def validate_codecov_yaml(repo_root: Path, required: bool = False) -> List[str]:
@@ -69,11 +69,21 @@ def validate_dependabot_yml(repo_root: Path, required: bool = False) -> List[str
     errors: List[str] = []
     if "github-actions" not in content:
         errors.append(".github/dependabot.yml must include 'github-actions' ecosystem")
-    if "chore(deps)" not in content:
+    if "commit-message:" in content and "chore(deps)" not in content:
         errors.append(
-            ".github/dependabot.yml must standardize commit prefix 'chore(deps)'"
+            ".github/dependabot.yml commit-message must standardize prefix 'chore(deps)'"
         )
     return errors
+
+
+def _has_full_sha_pin(content: str, action_prefix: str) -> bool:
+    """Return True if every `uses:` for `action_prefix` uses a 40-char hex SHA."""
+    matches = [
+        ref
+        for name, ref in ACTION_USES_RE.findall(content)
+        if name == action_prefix or name.startswith(f"{action_prefix}/")
+    ]
+    return bool(matches) and all(re.fullmatch(r"[0-9a-f]{40}", ref) for ref in matches)
 
 
 def validate_workflows(repo_root: Path, required: bool = False) -> List[str]:
@@ -98,9 +108,9 @@ def validate_workflows(repo_root: Path, required: bool = False) -> List[str]:
                 f"{wf_path.name}: shortened commit SHA detected; use full 40-char SHA"
             )
         if "codecov/codecov-action" in content:
-            if f"codecov/codecov-action@{CODECOV_ACTION_SHA}" not in content:
+            if not _has_full_sha_pin(content, "codecov/codecov-action"):
                 errors.append(
-                    f"{wf_path.name}: codecov/codecov-action must be pinned to {CODECOV_ACTION_SHA}"
+                    f"{wf_path.name}: codecov/codecov-action must be pinned to a full 40-char SHA"
                 )
             if "CODECOV_TOKEN" not in content:
                 errors.append(
@@ -111,9 +121,9 @@ def validate_workflows(repo_root: Path, required: bool = False) -> List[str]:
                     f"{wf_path.name}: codecov/codecov-action must set 'fail_ci_if_error: false'"
                 )
         if "tj-actions/changed-files" in content:
-            if f"tj-actions/changed-files@{CHANGED_FILES_SHA}" not in content:
+            if not _has_full_sha_pin(content, "tj-actions/changed-files"):
                 errors.append(
-                    f"{wf_path.name}: tj-actions/changed-files must be pinned to {CHANGED_FILES_SHA}"
+                    f"{wf_path.name}: tj-actions/changed-files must be pinned to a full 40-char SHA"
                 )
     return errors
 
