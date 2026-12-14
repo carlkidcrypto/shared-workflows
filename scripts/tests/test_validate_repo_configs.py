@@ -4,12 +4,10 @@ import tempfile
 import unittest
 from pathlib import Path
 
-from validate_repo_configs import (
-    CHANGED_FILES_SHA,
-    CODECOV_ACTION_SHA,
-    main,
-    validate_repo,
-)
+from validate_repo_configs import main, validate_repo
+
+CODECOV_SHA = "303a32d7a59b442fa8d48b6a1cc6825c09c847a5"
+CHANGED_FILES_SHA = "9426d40962ed5378910ee2e21d5f8c6fcbf2dd96"
 
 
 class TestValidateRepoConfigs(unittest.TestCase):
@@ -34,7 +32,7 @@ class TestValidateRepoConfigs(unittest.TestCase):
             self._write(
                 root,
                 ".github/dependabot.yml",
-                'version: 2\nupdates:\n  - package-ecosystem: "github-actions"\n    commit-message:\n      prefix: "chore(deps)"\n',
+                'version: 2\nupdates:\n  - package-ecosystem: "github-actions"\n    groups:\n      github-actions:\n        patterns:\n          - "*"\n',
             )
             self._write(
                 root,
@@ -42,7 +40,7 @@ class TestValidateRepoConfigs(unittest.TestCase):
                 (
                     "jobs:\n  test:\n    steps:\n"
                     f"      - uses: tj-actions/changed-files@{CHANGED_FILES_SHA}\n"
-                    f"      - uses: codecov/codecov-action@{CODECOV_ACTION_SHA}\n"
+                    f"      - uses: codecov/codecov-action@{CODECOV_SHA}\n"
                     "        with:\n"
                     "          token: ${{ secrets.CODECOV_TOKEN }}\n"
                     "          fail_ci_if_error: false\n"
@@ -79,6 +77,7 @@ class TestValidateRepoConfigs(unittest.TestCase):
             self.assertIn(".sonarcloud.properties", joined)
             self.assertIn("dependabot.yml", joined)
             self.assertIn("shortened commit SHA", joined)
+            self.assertIn("full 40-char SHA", joined)
             self.assertIn("CODECOV_TOKEN", joined)
             self.assertIn("fail_ci_if_error: false", joined)
             self.assertEqual(main(["--repo-root", str(root)]), 1)
