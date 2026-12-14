@@ -19,8 +19,32 @@ find_engine() {
     return 1
 }
 
+run_post_verify() {
+    local has_verify=false
+    for arg in "$@"; do
+        if [[ "$arg" == "--verify" ]]; then
+            has_verify=true
+            break
+        fi
+    done
+    if [[ "$has_verify" != "true" ]]; then
+        return 0
+    fi
+    if [[ -x "${REPO_ROOT}/release_tools/post_verify.sh" ]]; then
+        for venv in python3.14.venv python3.13.venv python3.12.venv .venv; do
+            if [[ -d "${REPO_ROOT}/${venv}/bin" ]]; then
+                export PATH="${REPO_ROOT}/${venv}/bin:${PATH}"
+                break
+            fi
+        done
+        "${REPO_ROOT}/release_tools/post_verify.sh"
+    fi
+}
+
 if ENGINE=$(find_engine); then
-    exec python3 "$ENGINE" --repo-root "$REPO_ROOT" "$@"
+    python3 "$ENGINE" --repo-root "$REPO_ROOT" "$@"
+    run_post_verify "$@"
+    exit 0
 fi
 
 TMP_ENGINE=$(mktemp "${TMPDIR:-/tmp}/bump_version.XXXXXX.py")
@@ -28,4 +52,5 @@ trap 'rm -f "$TMP_ENGINE"' EXIT
 curl -fsSL \
     "https://raw.githubusercontent.com/carlkidcrypto/shared-workflows/${SHARED_WORKFLOWS_SHA}/scripts/bump_version.py" \
     -o "$TMP_ENGINE"
-exec python3 "$TMP_ENGINE" --repo-root "$REPO_ROOT" "$@"
+python3 "$TMP_ENGINE" --repo-root "$REPO_ROOT" "$@"
+run_post_verify "$@"
