@@ -38,7 +38,9 @@ Cross-IDE **Agent Plugins 1.0** bundle packaging `carlkidcrypto` ecosystem skill
 - `skills/repo-fleet-ops/scripts/close_aw_rate_limit_issues.py` — Scans and closes verified `gh-aw` Copilot HTTP 429 rate-limit failure issues across `carlkidcrypto` repositories.
 - `skills/aw-runs-triage/scripts/audit_aw_tracking_issues.py` — Audits open `[aw] No-Op Runs` and `[aw] Detection Runs` tracking issues across `carlkidcrypto` repositories, classifies each workflow's latest run, and (with `--apply`) closes fully verified issues with an explanatory summary comment.
 - `skills/swig-cpp-bindings/scripts/bench_swig_ezsnmp.py` — Reproducible in-memory microbenchmark for `ezsnmp` `Result` conversion, field reads, `Session` properties, and `Session.to_dict()`.
-- `agents/the_scribe.md` & `skills/local-validation-and-dev/references/repo-skills-and-personas.md` — Canonical `The Scribe` documentation agent persona and consolidated `pull-request-guide`, `sphinx-docs`, `python-testing`, and `cpp-testing` standards.
+- `skills/repo-fleet-ops/scripts/audit_open_prs.py` — Fleet-wide open PR auditor supporting `--all-repos`, `behind_by` counts, stacked PR chain detection, `--show-threads` unanswered Copilot/review thread listing, and `--check-worktrees` branch collision detection.
+- `agents/` & `skills/local-validation-and-dev/references/repo-skills-and-personas.md` — Canonical ecosystem agent personas (`the_scribe.md`, `the_flow_manager.md`, `the_squasher.md`, `the_snake_tester.md`, `the_ninja_tester.md`) and consolidated `pull-request-guide`, `sphinx-docs`, `python-testing`, and `cpp-testing` standards.
+- `shared/copilot-review-instructions.md` (repo root) — Ecosystem-wide baseline Copilot code review instructions.
 
 ## Usage
 
