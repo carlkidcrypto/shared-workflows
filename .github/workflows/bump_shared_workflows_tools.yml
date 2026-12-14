@@ -1,0 +1,55 @@
+---
+name: Bump Shared Workflows Tool Versions
+
+on:
+  schedule:
+    - cron: '0 8 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  bump-tools:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: '3.14'
+
+      - name: Bump tool versions
+        run: python3 scripts/bump_tool_versions.py --repo-root .
+
+      - name: Run script tests
+        run: |
+          python -m pip install --only-binary ":all:" pytest
+          pytest scripts/tests -v
+
+      - name: Open or update PR
+        env:
+          GH_TOKEN: ${{ secrets.FLEET_PR_TOKEN || github.token }}
+        run: |
+          set -euo pipefail
+          if [ -z "$(git status --porcelain)" ]; then
+            echo "Tool versions are already up to date."
+            exit 0
+          fi
+
+          BRANCH="chore/bump-tool-versions"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git checkout -B "${BRANCH}"
+          git diff --name-only | xargs -r git add
+          git commit -m "chore(ci): bump yamllint, actionlint, and gh-aw defaults"
+          git push --force-with-lease -u origin "${BRANCH}"
+
+          OPEN_PR=$(gh pr list --repo "${GITHUB_REPOSITORY}" --state open --head "${BRANCH}" --json number -q '.[0].number // empty')
+          if [ -n "$OPEN_PR" ]; then
+            echo "Updated existing PR #${OPEN_PR}"
+          else
+            gh pr create --repo "${GITHUB_REPOSITORY}" --base main --head "${BRANCH}" \
+              --title "chore(ci): bump yamllint, actionlint, and gh-aw defaults" \
+              --body "Automated weekly bump of \`yamllint\`, \`actionlint\`, and \`gh-aw\` default versions in \`shared-workflows\`."
+          fi
