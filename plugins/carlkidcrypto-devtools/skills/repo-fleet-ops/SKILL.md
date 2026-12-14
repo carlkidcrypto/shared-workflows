@@ -154,7 +154,7 @@ When propagating standardized templates or configs across the fleet (using `ezsn
 - **CI & Agentic Workflows**: `.github/workflows/*.yml` and `.github/workflows/*.md` (always explicitly whitelist `api.github.com` instead of `agy` and recompile with `gh aw compile`).
 - **Dependabot**: `.github/dependabot.yml`.
 - **SonarQube Cloud Exclusions**: Root `.sonarcloud.properties` on `main` with `sonar.exclusions=docs/**` and `sonar.cpd.exclusions=docs/**` (`_build/**,docs/**` for `carlkidcrypto.github.io`).
-- **Release Tools**: `release_tools/bump_version.sh` (`release.sh`).
+- **Release Tools**: `release_tools/release.sh`.
 
 ### Sync Steps
 1. Fetch latest `origin/main` across target repos and create isolated sibling worktrees (`wt-<repo>-sync-<topic>` on branch `chore/sync-<topic>` or `feature/sync-<topic>`).
