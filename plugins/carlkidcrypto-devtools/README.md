@@ -44,6 +44,9 @@ Cross-IDE **Agent Plugins 1.0** bundle packaging `carlkidcrypto` ecosystem skill
 
 ## Usage
 
+> [!IMPORTANT]
+> **Plugin Versioning (CalSemVer)**: Any time `carlkidcrypto-devtools` is updated (locally or via PR in `shared-workflows`), bump `"version"` in `plugin.json` to the current CalSemVer date (`YYYY.M.D`, e.g., `2026.12.14`, without leading zeroes) and keep the local `~/.gemini/config/plugins/carlkidcrypto-devtools/` mirror in sync.
+
 ### Antigravity
 Installed at `~/.gemini/config/plugins/carlkidcrypto-devtools/` (or `C:\Users\<user>\.gemini\config\plugins\carlkidcrypto-devtools\` on Windows).
 

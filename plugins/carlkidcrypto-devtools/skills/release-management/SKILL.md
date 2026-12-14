@@ -54,6 +54,7 @@ Read only the reference needed for the current task:
    - **Pre-releases**: PEP 440 `YYYY.M.DaN` / `bN` / `rcN` (Python, Meson, `uv.lock`) mapped to SemVer 2.0.0 `YYYY.M.D-alpha.N` / `-beta.N` / `-rc.N` (npm `package.json`, NuGet `*.csproj`, WinGet).
    - **Documentation**: `release = "vYYYY.M.DaN"` in `conf.py`, download shields in `README.rst`.
    - **Prerelease Tag Validation in CI**: Workflows comparing package versions to git tags must regex-map `aN` -> `-alpha.N`, `bN` -> `-beta.N`, `rcN` -> `-rc.N`.
+   - **Agent Plugin (`plugins/carlkidcrypto-devtools/plugin.json`)**: Whenever `carlkidcrypto-devtools` is updated (either locally or via PR in `shared-workflows`), bump `"version"` in `plugins/carlkidcrypto-devtools/plugin.json` using CalSemVer (`YYYY.M.D`, e.g., `2026.12.14`, without leading zeroes; use `YYYY.M.D+N` or `YYYY.M.D-N` only if needed for same-day revisions) and sync the updated `plugin.json` to the local `~/.gemini/config/plugins/carlkidcrypto-devtools/` mirror.
 2. **SWIG & Multi-Language Core Scope**: Strictly **4 languages** — Python, JavaScript, C#, Go (Java excluded).
 3. **Specification Collision Protection**: `release_tools/release.sh` must exclude external specification references (e.g. CSA Matter 1.5.1).
 
