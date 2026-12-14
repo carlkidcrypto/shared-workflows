@@ -39,6 +39,11 @@ on:
         required: false
         type: string
         default: 'v0.89.21'
+      validate-repo-configs:
+        description: Run shared-workflows validate_repo_configs.py checks
+        required: false
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -93,3 +98,17 @@ jobs:
           else
             echo "No gh-aw markdown workflows found."
           fi
+      - name: Checkout shared-workflows config validator
+        if: ${{ inputs.validate-repo-configs }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: carlkidcrypto/shared-workflows
+          ref: main
+          path: .shared-workflows-tmp
+          sparse-checkout: |
+            scripts/validate_repo_configs.py
+      - name: Validate repository CI and config standards
+        if: ${{ inputs.validate-repo-configs }}
+        run: |
+          python .shared-workflows-tmp/scripts/validate_repo_configs.py --repo-root .
+          rm -rf .shared-workflows-tmp
