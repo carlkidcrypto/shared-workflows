@@ -55,7 +55,7 @@ Read only the reference needed for the current task:
    - **Documentation**: `release = "vYYYY.M.DaN"` in `conf.py`, download shields in `README.rst`.
    - **Prerelease Tag Validation in CI**: Workflows comparing package versions to git tags must regex-map `aN` -> `-alpha.N`, `bN` -> `-beta.N`, `rcN` -> `-rc.N`.
 2. **SWIG & Multi-Language Core Scope**: Strictly **4 languages** — Python, JavaScript, C#, Go (Java excluded).
-3. **Specification Collision Protection**: `release_tools/bump_version.sh` must exclude external specification references (e.g. CSA Matter 1.5.1).
+3. **Specification Collision Protection**: `release_tools/release.sh` must exclude external specification references (e.g. CSA Matter 1.5.1).
 
 ---
 
@@ -70,12 +70,12 @@ Whenever new capabilities, CI/CD features, or release configurations are added:
 
 ## Standardized Release Tools (`release_tools/`)
 
-Always execute version bumps via `./release_tools/bump_version.sh` (symlinked as `./release_tools/release.sh`) — **never manually edit version strings file-by-file**:
+Always execute version bumps via `./release_tools/release.sh` — **never manually edit version strings file-by-file**:
 
 ```bash
-./release_tools/bump_version.sh --dry-run <new_version>
-./release_tools/bump_version.sh --verify <new_version>
-./release_tools/bump_version.sh <new_version> [old_version]
+./release_tools/release.sh --dry-run <new_version>
+./release_tools/release.sh --verify <new_version>
+./release_tools/release.sh <new_version> [old_version]
 ```
 
 Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight `git grep` audits, and automatic exclusion of `CHANGELOG.md`, `docs/**`, and external specs.
@@ -87,7 +87,7 @@ Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight
 1. **Environment Setup**: Use a Python 3.14 venv (`python3.14.venv` or `.venv`) for Sphinx 9.2.0+ (`SPHINXOPTS="-W"`).
 2. **Create Release Worktree**: `git worktree add -b chore/bump-v<version> ../wt-<repo>-release-v<version> origin/main`.
 3. **Execute Version Bump & Upstream Dependency Audit**:
-   - Run `./release_tools/bump_version.sh <version>`.
+   - Run `./release_tools/release.sh <version>`.
    - **Data Logger Upstream Dependency Bump (`ezsnmp_data_logger` / `purpleair_data_logger`)**: Check latest published upstream tag (`ezsnmp` / `purpleair_api`) and sync `pyproject.toml`, `setup.cfg`, `CMakeLists.txt`, `requirements*.txt`, `src/version.cpp`, `include/*/version.h`, `tools/prepare_*`, tests, docs, and CI pins. Keep upstream pins at the latest **published** tag until an upstream release actually ships, and revert accidental replacements in immutable `analysis/data/*.csv`.
    - **Stable Promotion**: When promoting to `YYYY.M.D`, update PyPI classifier to `"Development Status :: 5 - Production/Stable"` and remove stale `--pre` / alpha phrasing.
    - Ensure `.nojekyll` exists for GitHub Pages and `software_requirements.rst` stays <= 80 chars/line.
@@ -126,7 +126,7 @@ Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight
 
 - **Bottom-Up Release Sequencing**: Always merge and publish PyPI/npm packages strictly in dependency order:
   1. **Base layer**: `ezsnmp`, `purpleair_api`, `os-specific-runner` (verify PyPI/npm wheels are live).
-  2. **Data loggers**: `ezsnmp_data_logger`, `purpleair_data_logger` (bump upstream pins to published base-layer tags; verify `python_tests/test_desktop_packaging.py` has no stale hardcoded `YYYY.MM` or `format_msix_version()` expectations mangled by `bump_version.sh`).
+  2. **Data loggers**: `ezsnmp_data_logger`, `purpleair_data_logger` (bump upstream pins to published base-layer tags; verify `python_tests/test_desktop_packaging.py` has no stale hardcoded `YYYY.MM` or `format_msix_version()` expectations mangled by `release.sh`).
   3. **Downstream containers/plugins**: `purpleair-matterbridge` (only bump `docker/requirements.txt` with `--no-build --require-hashes` after `purpleair_api` and `purpleair_data_logger` wheels are live on PyPI, and match `docker/Dockerfile` `uv venv --python <X.Y>` to the highest Python version with published `manylinux` wheels on PyPI).
 - **Mandatory `README.rst` `twine check` Gate Before Release**: Always run `validate_readme_rst.py --skip-urls README.rst` before opening or merging release PRs. Heading underline level skips (e.g. `~` when established levels are `= - ^`) fail `Publish distribution to TestPyPI`/`PyPI` at `twine check`.
 - **Audit `release`-Event Runs Too**: When checking post-merge CI failures, query `gh run list --limit 15` across **all events** (not just `--branch main`) so `release`-triggered workflows (`Build and Publish Docker Image`, `PyPI Distributions`, `Auto Update Release Notes`) are never missed.

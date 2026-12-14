@@ -116,7 +116,7 @@ When authoring documentation workflows or deploying Sphinx sites to GitHub Pages
 ### Python 3.14 Standard for Sphinx Workflows
 - **Sphinx 9.2.0+ Compatibility**: Sphinx 9.2.0 strictly requires **Python $\ge$ 3.13** (`Requires-Python >= 3.13`). Workflows configured with Python 3.12 fail during pip dependency installation.
 - Standardize all Sphinx documentation build workflows on **Python 3.14** using `actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0` (# v7.1.0) with `python-version: "3.14"`.
-- Ensure local release tools (`bump_version.sh` / `release.sh`) search for `python3.14.venv`, `python3.13.venv`, and `.venv`.
+- Ensure local release tools (`release_tools/release.sh`) search for `python3.14.venv`, `python3.13.venv`, and `.venv`.
 
 ### Mandatory Pull Request CI Trigger
 - Documentation workflows (`sphinx_build.yml`) must include a `pull_request: branches: [main]` trigger. Without PR validation, automated dependency bumps (e.g. Dependabot updating Sphinx or Furo) can be merged without doc build verification, causing immediate breakage on `main`.

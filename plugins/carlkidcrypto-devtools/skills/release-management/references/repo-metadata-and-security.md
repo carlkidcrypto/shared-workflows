@@ -90,7 +90,7 @@ Baseline established on 2026-11-04:
   - *Multi-Language Core with Meson*: `purpleair_api`
   - *Native Python C/C++ Extensions & Wheel Packaging*: `ezsnmp`
   - *Multi-Ecosystem Release Pipelines*: `ezsnmp_data_logger` and `purpleair_api`
-  - *Standardized Release Tools*: `release_tools/bump_version.sh` and `release_tools/release.sh`
+  - *Standardized Release Tools*: `release_tools/release.sh`
 - **Core Uniformity Guarantees**:
   - Pin immutable 40-char commit SHAs for GitHub Actions.
   - Maintain root `.sonarcloud.properties` excluding `docs/**`, `sphinx_docs_build/**`, `.github/**`, `tools/**`, and `release_tools/**`.
