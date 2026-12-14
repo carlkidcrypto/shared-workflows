@@ -7,6 +7,8 @@ on:
     paths:
       - '.github/workflows/*.yml'
       - 'actions/**/action.yml'
+      - 'actions/**/*.py'
+      - 'scripts/**/*.py'
       - '.yamllint'
       - 'tools/actionlint-version.txt'
   pull_request:
@@ -14,6 +16,8 @@ on:
     paths:
       - '.github/workflows/*.yml'
       - 'actions/**/action.yml'
+      - 'actions/**/*.py'
+      - 'scripts/**/*.py'
       - '.yamllint'
       - 'tools/actionlint-version.txt'
 
@@ -40,6 +44,10 @@ jobs:
       - name: Run actionlint
         run: |
           find .github/workflows -name "*.yml" -print0 | xargs -0 actionlint -shellcheck=
+      - name: Run script and action unit tests
+        run: |
+          python -m pip install --only-binary ":all:" pytest
+          pytest scripts/tests actions/check-valgrind-leaks/tests actions/comment-valgrind/tests -v
       - name: Verify full 40-char SHA pins
         env:
           GH_TOKEN: ${{ github.token }}
