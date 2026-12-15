@@ -64,6 +64,21 @@ on:
         required: false
         type: number
         default: 120
+      download-artifact-name:
+        description: Optional artifact name to download before building the Docker image
+        required: false
+        type: string
+        default: ''
+      download-artifact-path:
+        description: Target path for downloaded build artifact
+        required: false
+        type: string
+        default: '.'
+      pre-build-cmd:
+        description: Optional bash command run after artifact download and before Docker build/push
+        required: false
+        type: string
+        default: ''
     secrets:
       DOCKERHUB_USERNAME:
         description: Docker Hub username (required when docker-repo is set and push is true)
@@ -131,6 +146,21 @@ jobs:
             fi
             echo "EOF"
           } >> "${GITHUB_OUTPUT}"
+
+      - name: Download build artifact
+        if: ${{ inputs.download-artifact-name != '' }}
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: ${{ inputs.download-artifact-name }}
+          path: ${{ inputs.download-artifact-path }}
+
+      - name: Run optional pre-build command
+        if: ${{ inputs.pre-build-cmd != '' }}
+        shell: bash
+        env:
+          PRE_BUILD_CMD: ${{ inputs.pre-build-cmd }}
+        run: |
+          eval "${PRE_BUILD_CMD}"
 
       - name: Build and push image
         uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc  # v7.4.0
