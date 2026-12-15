@@ -39,8 +39,9 @@ When preparing a release or resolving repository security advisories:
    - On Node.js 18 or 20 runners, `undici` fails during `node-gyp rebuild` with `TypeError: Cannot read properties of undefined (reading 'bind')`.
    - For repositories testing or supporting Node.js 18+ (e.g. 18.x, 20.x, 22.x, 24.x), pin or align `node-gyp` to `^11.5.0` (which uses patched `tar@7.5.22` with zero deprecation warnings, excludes `undici`, and supports Node >= 18.17.0 and >= 20.5.0).
 
-6. **SonarQube Cloud Analysis Scope & Path Traversal Protection (Rule S8707)**:
-   - Exclude internal developer automation and release scripts (`tools/**`, `release_tools/**`) alongside `docs/**`, `sphinx_docs_build/**`, and `.github/**` in root `.sonarcloud.properties`.
+6. **SonarQube Cloud Analysis Scope & First-Class Code Policy (Pragmatic Programmer)**:
+   - **Why**: Following *The Pragmatic Programmer* ("Don't Live with Broken Windows"), all executable code — including test suites (`tests/**`, `cpp_tests/**`), release automation (`release_tools/**`), and developer tooling (`tools/**`) — is treated as first-class production code and MUST be analyzed by SonarCloud so defects, security vulnerabilities, and smells are fixed at the root rather than hidden behind exclusions.
+   - Only exclude generated, vendored, or non-code artifacts (`docs/**`, `sphinx_docs_build/**`, `.github/**`, `third_party/**`, `**/*_wrap.*`, `build/**`, `dist/**`, `coverage/**`) in root `.sonarcloud.properties`. Never exclude `tests/**`, `tools/**`, or `release_tools/**`.
    - In manifest generator scripts (`tools/generate_winget_manifest.py`), sanitize CLI parameters using strict regexes (`^[a-zA-Z0-9_\-]+(?:\.[a-zA-Z0-9_\-]+)+$`), canonicalize target directories with `.resolve()`, and verify paths remain strictly within target boundaries (`path.resolve().is_relative_to(target.resolve())`) before executing file writes to eliminate CWE-20 and CWE-22 agentic path injection vulnerabilities.
 
 ---
@@ -93,7 +94,7 @@ Baseline established on 2026-11-04:
   - *Standardized Release Tools*: `release_tools/release.sh`
 - **Core Uniformity Guarantees**:
   - Pin immutable 40-char commit SHAs for GitHub Actions.
-  - Maintain root `.sonarcloud.properties` excluding `docs/**`, `sphinx_docs_build/**`, `.github/**`, `tools/**`, and `release_tools/**`.
+  - Maintain root `.sonarcloud.properties` excluding only generated/non-code artifacts (`docs/**`, `sphinx_docs_build/**`, `.github/**`, `dist/**`, `coverage/**`) — keep `tests/**`, `tools/**`, and `release_tools/**` in scope as first-class code.
   - Protect manifest generators and CLI tools against path traversal (SonarCloud Rule S8707).
   - Ensure `.nojekyll` is present for all GitHub Pages documentation deployments.
   - Enforce CalSemVer standards and automated PEP 440 prerelease regex translation (`aN` -> `-alpha.N`, `bN` -> `-beta.N`, `rcN` -> `-rc.N`).

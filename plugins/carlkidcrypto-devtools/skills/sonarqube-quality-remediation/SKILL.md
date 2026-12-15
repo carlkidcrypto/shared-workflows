@@ -301,21 +301,23 @@ public:
 SonarCloud enforces strict copy-paste detection (CPD). Repositories in the `carlkidcrypto` ecosystem target **0.0% duplication density**.
 
 #### A. Repository `.sonarcloud.properties` Configuration
-Configure root `.sonarcloud.properties` with clear exclusion boundaries:
+**First-Class Code Policy (Pragmatic Programmer — "Don't Live with Broken Windows")**:
+Treat all executable code — including test suites (`tests/**`, `cpp_tests/**`), release automation (`release_tools/**`), and developer tooling (`tools/**`) — as first-class production code. Never exclude tests or tooling from SonarCloud; fix defects, security issues, and duplication at the root.
+
+Configure root `.sonarcloud.properties` to exclude **only** generated, vendored, or non-code artifacts:
 1. Exclude generated documentation (`docs/**`, `sphinx_docs_build/**`).
 2. Exclude workflow definitions (`.github/**`).
 3. Exclude third-party or vendored dependencies (`third_party/**`).
-4. Exclude generated bindings (`*_wrap.cxx`, `*_wrap.h`, wrapper `.py`, `generated/**`).
-5. Configure `sonar.cpd.exclusions` for test suites and configurations where repetitive test fixtures are structurally necessary:
+4. Exclude generated bindings and build outputs (`**/*_wrap.*`, `generated/**`, `build/**`, `dist/**`, `coverage/**`).
    ```properties
    sonar.projectKey=carlkidcrypto_<repo>
    sonar.organization=carlkidcrypto
 
-   # Exclude non-production and generated code from general analysis
-   sonar.exclusions=docs/**,sphinx_docs_build/**,.github/**,third_party/**,**/*_wrap.*,build/**,dist/**
+   # Exclude only generated, vendored, and non-code artifacts (keep tests/**, tools/**, and release_tools/** in scope)
+   sonar.exclusions=docs/**,sphinx_docs_build/**,.github/**,third_party/**,**/*_wrap.*,build/**,dist/**,coverage/**
 
-   # Exclude test suites and configs from CPD (duplication detection) to achieve 0.0% duplication
-   sonar.cpd.exclusions=**/*_tests/**,tests/**,configs/**,tools/**
+   # Keep CPD exclusions aligned with generated/non-code artifacts
+   sonar.cpd.exclusions=docs/**,sphinx_docs_build/**,.github/**,third_party/**,**/*_wrap.*,build/**,dist/**,coverage/**
    ```
 
 #### B. Structural Code Deduplication (C++ / Python)
