@@ -95,6 +95,46 @@ on:
           setup.cfg
           requirements.txt
           codecov.yml
+      allow-prereleases:
+        description: Allow prerelease Python versions in actions/setup-python
+        required: false
+        type: boolean
+        default: false
+      prepare-windows-netsnmp:
+        description: Whether to cache and run prepare-windows-netsnmp on Windows runners
+        required: false
+        type: boolean
+        default: false
+      net-snmp-version:
+        description: Net-SNMP version passed to prepare-windows-netsnmp
+        required: false
+        type: string
+        default: '5.10'
+      net-snmp-sha256:
+        description: Optional Net-SNMP SHA-256 checksum passed to prepare-windows-netsnmp
+        required: false
+        type: string
+        default: ''
+      pre-codecov-cmd:
+        description: Optional bash command run after tests and before Codecov upload
+        required: false
+        type: string
+        default: ''
+      upload-artifacts:
+        description: Whether to upload test results (and optional Valgrind) artifacts
+        required: false
+        type: boolean
+        default: false
+      artifact-name-prefix:
+        description: Prefix for uploaded test/valgrind artifact names
+        required: false
+        type: string
+        default: ''
+      valgrind-artifact-files:
+        description: Optional glob/path of Valgrind reports to upload when upload-artifacts is true
+        required: false
+        type: string
+        default: ''
     secrets:
       CODECOV_TOKEN:
         description: Codecov upload token
@@ -162,6 +202,21 @@ jobs:
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ matrix.python-version }}
+          allow-prereleases: ${{ inputs.allow-prereleases }}
+
+      - name: Cache Windows Net-SNMP dist
+        if: ${{ inputs.prepare-windows-netsnmp && runner.os == 'Windows' }}
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: C:\ezsnmp-netsnmp-dist
+          key: windows-netsnmp-${{ inputs.net-snmp-version }}-${{ inputs.net-snmp-sha256 }}
+
+      - name: Prepare Windows Net-SNMP
+        if: ${{ inputs.prepare-windows-netsnmp && runner.os == 'Windows' }}
+        uses: carlkidcrypto/shared-workflows/actions/prepare-windows-netsnmp@3178143deee5927b0b131bafef683efe8b2484b5
+        with:
+          version: ${{ inputs.net-snmp-version }}
+          sha256: ${{ inputs.net-snmp-sha256 }}
 
       - name: Run optional setup command
         if: ${{ inputs.setup-cmd != '' }}
@@ -190,6 +245,14 @@ jobs:
         run: |
           eval "${TEST_CMD}"
 
+      - name: Run optional pre-codecov command
+        if: ${{ inputs.pre-codecov-cmd != '' }}
+        shell: bash
+        env:
+          PRE_CODECOV_CMD: ${{ inputs.pre-codecov-cmd }}
+        run: |
+          eval "${PRE_CODECOV_CMD}"
+
       - name: Upload coverage to Codecov
         if: ${{ inputs.upload-codecov && env.HAS_CODECOV_TOKEN == 'true' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
@@ -213,3 +276,19 @@ jobs:
           report_type: test_results
           name: python-results-${{ matrix.python-version }}-${{ matrix.os }}
           fail_ci_if_error: false
+
+      - name: Upload test result artifacts
+        if: ${{ always() && inputs.upload-artifacts }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name-prefix }}pytest-results_${{ matrix.os }}_${{ matrix.python-version }}
+          path: ${{ inputs.test-results-file }}
+          if-no-files-found: ignore
+
+      - name: Upload Valgrind artifacts
+        if: ${{ always() && inputs.upload-artifacts && inputs.valgrind-artifact-files != '' }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: ${{ inputs.artifact-name-prefix }}valgrind-report_${{ matrix.os }}_${{ matrix.python-version }}
+          path: ${{ inputs.valgrind-artifact-files }}
+          if-no-files-found: ignore
