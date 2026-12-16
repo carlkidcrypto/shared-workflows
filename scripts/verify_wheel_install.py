@@ -99,9 +99,13 @@ def _verify_ezsnmp_core(ezsnmp_module: Any, repo_root: Path | None) -> None:
         ext_mod = importlib.import_module(f"ezsnmp.{ext_name}")
         assert_installed_from_site_packages(ext_mod, f"ezsnmp.{ext_name}", repo_root)
 
-    for symbol in ("Session", "SessionBase", "Result", "ParseError", "TimeoutError"):
+    for symbol in ("Session", "Result", "ParseError", "TimeoutError"):
         if not hasattr(ezsnmp_module, symbol):
             raise AssertionError(f"ezsnmp missing expected symbol: {symbol}")
+
+    sessionbase_mod = importlib.import_module("ezsnmp.sessionbase")
+    if not hasattr(sessionbase_mod, "SessionBase"):
+        raise AssertionError("ezsnmp.sessionbase missing expected symbol: SessionBase")
 
     session = ezsnmp_module.Session(hostname="localhost", version="3")
     if session is None:
@@ -109,7 +113,9 @@ def _verify_ezsnmp_core(ezsnmp_module: Any, repo_root: Path | None) -> None:
 
     parse_error_cls = ezsnmp_module.ParseError
     try:
-        ezsnmp_module.Session(hostname="localhost", version="999")
+        ezsnmp_module.Session(hostname="localhost", version="999").get(
+            "1.3.6.1.2.1.1.1.0"
+        )
     except parse_error_cls:
         pass
     else:
