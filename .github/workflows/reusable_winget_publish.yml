@@ -73,6 +73,28 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
 
+      - name: Check local manifest generator script
+        id: check-generator
+        shell: pwsh
+        env:
+          GENERATOR_SCRIPT: ${{ inputs.manifest-generator-script }}
+        run: |
+          if (Test-Path $env:GENERATOR_SCRIPT) {
+            "exists=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            "exists=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
+      - name: Checkout shared WinGet manifest generator
+        if: ${{ steps.check-generator.outputs.exists != 'true' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: carlkidcrypto/shared-workflows
+          path: _shared_workflows
+          sparse-checkout: |
+            scripts/generate_winget_manifest.py
+          sparse-checkout-cone-mode: false
+
       - name: Set up Python
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
@@ -84,6 +106,7 @@ jobs:
           INPUT_TAG: ${{ inputs.release-tag }}
           VERSION_READER_FN: ${{ inputs.version-reader-fn }}
           INSTALLER_FILENAME: ${{ inputs.installer-filename }}
+          HAS_LOCAL_GENERATOR: ${{ steps.check-generator.outputs.exists }}
         run: |
           $tag = "${{ github.event.release.tag_name }}"
           if (-not $tag) {
@@ -95,7 +118,13 @@ jobs:
           if ($tag -match "^v?(?<ver>\d{4}\.\d+\..+)$") {
             $version = $Matches.ver
           } else {
-            $version = (python -c "from tools.generate_winget_manifest import $env:VERSION_READER_FN as fn; print(fn())").Trim()
+            if ($env:HAS_LOCAL_GENERATOR -eq "true") {
+              $version = (python -c "from tools.generate_winget_manifest import $env:VERSION_READER_FN as fn; print(fn())").Trim()
+            } else {
+              $pyCmd = "import sys; sys.path.insert(0, '_shared_workflows/scripts'); " +
+                "from generate_winget_manifest import read_current_version; print(read_current_version())"
+              $version = (python -c $pyCmd).Trim()
+            }
             $tag = "v$version"
           }
           $setupUrl = "https://github.com/${{ github.repository }}/releases/download/$tag/$env:INSTALLER_FILENAME"
@@ -108,12 +137,24 @@ jobs:
 
       - name: Generate WinGet Manifests
         shell: pwsh
+        env:
+          HAS_LOCAL_GENERATOR: ${{ steps.check-generator.outputs.exists }}
         run: |
-          python "${{ inputs.manifest-generator-script }}" `
-            --out-dir dist-winget `
-            --version "$env:WINGET_VERSION" `
-            --installer-url "$env:WINGET_INSTALLER_URL" `
-            --installer-type "${{ inputs.installer-type }}"
+          if ($env:HAS_LOCAL_GENERATOR -eq "true") {
+            python "${{ inputs.manifest-generator-script }}" `
+              --out-dir dist-winget `
+              --version "$env:WINGET_VERSION" `
+              --installer-url "$env:WINGET_INSTALLER_URL" `
+              --installer-type "${{ inputs.installer-type }}"
+          } else {
+            python "_shared_workflows/scripts/generate_winget_manifest.py" `
+              --package-id "${{ inputs.package-identifier }}" `
+              --repo "${{ github.repository }}" `
+              --out-dir dist-winget `
+              --version "$env:WINGET_VERSION" `
+              --installer-url "$env:WINGET_INSTALLER_URL" `
+              --installer-type "${{ inputs.installer-type }}"
+          }
 
       - name: Upload WinGet Manifest Artifacts
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
