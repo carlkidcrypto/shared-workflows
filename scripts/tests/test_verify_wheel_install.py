@@ -105,3 +105,40 @@ def test_main_dispatches_to_selected_package(tmp_path: Path) -> None:
         )
     assert rc == 0
     mock_dl.assert_called_once_with(expected_version="2026.2.1", repo_root=None)
+
+
+def test_verify_ezsnmp_core_checks_sessionbase_on_submodule(tmp_path: Path) -> None:
+    sp = tmp_path / "venv" / "lib" / "python3.14" / "site-packages" / "ezsnmp"
+    sp.mkdir(parents=True)
+
+    class _FakeParseError(Exception):
+        pass
+
+    class _FakeTimeoutError(Exception):
+        pass
+
+    class _FakeSession:
+        def __init__(self, **kwargs):
+            self.version = kwargs.get("version")
+
+        def get(self, oid: str) -> None:
+            if self.version == "999":
+                raise _FakeParseError("bad version")
+            raise _FakeTimeoutError("timeout")
+
+    fake_ezsnmp = SimpleNamespace(
+        Session=_FakeSession,
+        Result=object,
+        ParseError=_FakeParseError,
+        TimeoutError=_FakeTimeoutError,
+    )
+    fake_sessionbase = SimpleNamespace(SessionBase=object)
+
+    def _fake_import(name: str):
+        if name == "ezsnmp.sessionbase":
+            return fake_sessionbase
+        ext = SimpleNamespace(__file__=str(sp / f"{name.split('.')[-1]}.so"))
+        return ext
+
+    with patch.object(vwi.importlib, "import_module", side_effect=_fake_import):
+        vwi._verify_ezsnmp_core(fake_ezsnmp, None)
