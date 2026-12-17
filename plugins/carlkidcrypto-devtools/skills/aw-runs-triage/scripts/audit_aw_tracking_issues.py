@@ -15,9 +15,14 @@ import shutil
 import subprocess
 import sys
 from collections import defaultdict
+from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
 DEFAULT_OWNER = "carlkidcrypto"
+REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+OWNER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+CONTROL_CHAR_RE = re.compile(r"[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]")
+ALLOWED_GH_SUBCOMMANDS = frozenset({"issue", "run"})
 DEFAULT_REPOS = [
     "shared-workflows",
     "ezsnmp",
@@ -62,15 +67,40 @@ def find_gh() -> str:
     raise FileNotFoundError("GitHub CLI (`gh`) not found in PATH or standard locations")
 
 
+def _validate_gh_args(gh_bin: str, args: List[str]) -> List[str]:
+    """Validate `gh` binary path and subcommand arguments before subprocess execution."""
+    if not gh_bin or CONTROL_CHAR_RE.search(gh_bin) or not Path(gh_bin).is_file():
+        raise ValueError(f"Invalid gh binary path: {gh_bin!r}")
+    if not args or args[0] not in ALLOWED_GH_SUBCOMMANDS:
+        raise ValueError(f"Disallowed gh subcommand: {args[:1]!r}")
+    validated: List[str] = []
+    for arg in args:
+        if not isinstance(arg, str) or CONTROL_CHAR_RE.search(arg):
+            raise ValueError(f"Invalid gh argument: {arg!r}")
+        validated.append(arg)
+    return validated
+
+
 def run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:
     """Run a `gh` subcommand and return the completed process."""
-    return subprocess.run([gh_bin, *args], text=True, capture_output=True)
+    safe_args = _validate_gh_args(gh_bin, args)
+    return subprocess.run([gh_bin, *safe_args], text=True, capture_output=True)
 
 
 def resolve_repos(owner: str, repos: Optional[List[str]]) -> List[str]:
-    """Resolve CLI repo arguments into `owner/repo` strings."""
+    """Resolve and validate CLI repo arguments into `owner/repo` strings."""
+    clean_owner = owner.strip()
+    if not OWNER_RE.match(clean_owner) or ".." in clean_owner:
+        raise ValueError(f"Invalid repository owner: {owner!r}")
     targets = repos if repos else DEFAULT_REPOS
-    return [r if "/" in r else f"{owner}/{r}" for r in targets]
+    resolved: List[str] = []
+    for repo in targets:
+        candidate = repo.strip()
+        full_repo = candidate if "/" in candidate else f"{clean_owner}/{candidate}"
+        if not REPO_RE.match(full_repo) or ".." in full_repo:
+            raise ValueError(f"Invalid repository identifier: {repo!r}")
+        resolved.append(full_repo)
+    return resolved
 
 
 def classify_tracking_issue(title: str) -> Optional[str]:
@@ -611,8 +641,12 @@ def main(argv: Optional[List[str]] = None) -> int:
     """CLI entry point."""
     parser = build_parser()
     args = parser.parse_args(argv)
+    try:
+        repos = resolve_repos(args.owner, args.repos)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     gh_bin = find_gh()
-    repos = resolve_repos(args.owner, args.repos)
     inspect = args.inspect_runs or args.apply
     findings = audit_repositories(gh_bin, repos, inspect_runs=inspect)
     if inspect:
