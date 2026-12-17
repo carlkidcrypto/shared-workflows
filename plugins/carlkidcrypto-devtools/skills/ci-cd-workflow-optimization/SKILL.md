@@ -67,6 +67,7 @@ This skill documents standard architectures, reusable patterns, and quality gate
 - **Full 40-Char SHA Verification**: Resolve SHAs programmatically (`git rev-parse <ref>` or `gh api`) and verify resolution before committing—never hand-type or use shortened SHAs.
 - **Never Downgrade Dependabot Pins**: Inspect `origin/main:.github/workflows/` first and use targeted edits so Dependabot-bumped SHAs are preserved.
 - **Keep `.yml` Focused**: Extract non-trivial scripts into `scripts/` next to `.yml` files.
+- **Standard CI Job Timeout (`timeout-minutes: 16`)**: Always set an explicit `timeout-minutes: 16` across all OSes (Linux, macOS, Windows) on standard test, build, and integration CI jobs (unless a specific Docker/multi-arch publish job requires more) so race conditions or deadlocks fail fast instead of burning 30–360 minutes of runner time.
 - **Plugin Sync**: Whenever skills or `carlkidcrypto-devtools` files change locally, sync them to `carlkidcrypto/shared-workflows` (`plugins/carlkidcrypto-devtools/`) via PR.
 
 ---

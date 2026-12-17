@@ -76,7 +76,7 @@ jobs:
   build-and-test:
     name: Build and Run C++ Tests on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 20
+    timeout-minutes: 16
     strategy:
       fail-fast: false
       matrix:
