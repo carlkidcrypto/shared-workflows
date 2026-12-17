@@ -78,7 +78,7 @@ def parse_calsemver(version_str: str) -> CalSemVerForms:
         "alpha": ("a", "alpha"),
         "beta": ("b", "beta"),
     }
-    raw_kind = pep_kind or sem_kind or ""
+    raw_kind = pep_kind or sem_kind
     num = match.group("pep_num") or match.group("sem_num") or "0"
     pep_tag, sem_tag = kind_map[raw_kind]
     pep440 = f"{base}{pep_tag}{num}"

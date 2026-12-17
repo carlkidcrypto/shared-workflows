@@ -27,6 +27,7 @@ that does have line data is used instead and the summary says so.
 import json
 import os
 import sys
+import tempfile
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -161,37 +162,16 @@ def fetch_scope(repo_url, token, branch, scope_params, commits):
     return report, None, None
 
 
-def main():
-    repo = os.environ.get("GITHUB_REPOSITORY", "")
-    branch = os.environ.get("CODECOV_BRANCH", "main")
-    token = os.environ.get("CODECOV_API_TOKEN", "").strip()
-    out_dir = os.environ.get("CODECOV_OUTPUT_DIR", "/tmp/gh-aw/agent/codecov")
-    os.makedirs(out_dir, exist_ok=True)
-    summary_path = os.path.join(out_dir, "summary.md")
-
-    lines = [
-        "# Codecov Coverage Report",
-        "",
-        f"- Repository: `{repo}`",
-        f"- Branch: `{branch}`",
-        f"- Dashboard: https://app.codecov.io/gh/{repo}/tree/{branch}",
-        "- Line numbers refer to the file as of the commit noted for each section "
-        "(the latest Codecov-processed commit on the branch unless stated otherwise).",
-        "",
-    ]
-
+def _collect_repo_lines(repo: str, branch: str, token: str, out_dir: str) -> list[str]:
+    """Fetch Codecov reports for *repo*/*branch* and format markdown lines."""
     if "/" not in repo:
-        lines.append("ERROR: GITHUB_REPOSITORY is not set; could not query Codecov.")
-        with open(summary_path, "w", encoding="utf-8") as fh:
-            fh.write("\n".join(lines) + "\n")
-        print("\n".join(lines))
-        return 0
+        return ["ERROR: GITHUB_REPOSITORY is not set; could not query Codecov."]
 
     owner, name = repo.split("/", 1)
     repo_url = (
         f"{API_BASE}/{urllib.parse.quote(owner)}/repos/{urllib.parse.quote(name)}"
     )
-    notes = []
+    notes: list[str] = []
 
     flags_env = os.environ.get("CODECOV_FLAGS", "").strip()
     if flags_env:
@@ -212,6 +192,7 @@ def main():
         notes.append(
             f"Note: could not list recent commits ({exc}); no fallback lookup."
         )
+    lines: list[str] = []
     if notes:
         lines += notes + [""]
 
@@ -255,6 +236,29 @@ def main():
             "Codecov data is unavailable for this repository. Fall back to local coverage "
             "runs or static gap analysis."
         )
+    return lines
+
+
+def main():
+    repo = os.environ.get("GITHUB_REPOSITORY", "")
+    branch = os.environ.get("CODECOV_BRANCH", "main")
+    token = os.environ.get("CODECOV_API_TOKEN", "").strip()
+    default_out = os.path.join(tempfile.gettempdir(), "gh-aw", "agent", "codecov")
+    out_dir = os.environ.get("CODECOV_OUTPUT_DIR", default_out)
+    os.makedirs(out_dir, exist_ok=True)
+    summary_path = os.path.join(out_dir, "summary.md")
+
+    lines = [
+        "# Codecov Coverage Report",
+        "",
+        f"- Repository: `{repo}`",
+        f"- Branch: `{branch}`",
+        f"- Dashboard: https://app.codecov.io/gh/{repo}/tree/{branch}",
+        "- Line numbers refer to the file as of the commit noted for each section "
+        "(the latest Codecov-processed commit on the branch unless stated otherwise).",
+        "",
+    ]
+    lines += _collect_repo_lines(repo, branch, token, out_dir)
 
     with open(summary_path, "w", encoding="utf-8") as fh:
         fh.write("\n".join(lines) + "\n")

@@ -862,12 +862,15 @@ def build_release_notes(
 def patch_github_release(release_id: int, body: str, repo: str = DEFAULT_REPO) -> bool:
     """Update release body on GitHub using gh api."""
     payload = json.dumps({"body": body})
+    if not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", repo):
+        raise ValueError(f"Invalid repository slug: {repo!r}")
+    safe_release_id = int(release_id)
     cmd = [
         "gh",
         "api",
         "-X",
         "PATCH",
-        f"repos/{repo}/releases/{release_id}",
+        f"repos/{repo}/releases/{safe_release_id}",
         "--input",
         "-",
     ]
@@ -925,9 +928,17 @@ def process_release(
     )
 
     if output_file:
-        output_file.parent.mkdir(parents=True, exist_ok=True)
-        output_file.write_text(notes, encoding="utf-8")
-        print(f"Wrote generated release notes to {output_file}")
+        import tempfile
+
+        resolved_out = output_file.resolve()
+        allowed_roots = (Path.cwd().resolve(), Path(tempfile.gettempdir()).resolve())
+        if not any(resolved_out.is_relative_to(root) for root in allowed_roots):
+            raise ValueError(
+                f"Refusing to write release notes outside workspace/temp dir: {resolved_out}"
+            )
+        resolved_out.parent.mkdir(parents=True, exist_ok=True)
+        resolved_out.write_text(notes, encoding="utf-8")
+        print(f"Wrote generated release notes to {resolved_out}")
 
     if publish:
         rel_id = release["id"]
