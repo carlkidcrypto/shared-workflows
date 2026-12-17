@@ -118,6 +118,9 @@ def test_bump_multi_language_repo_and_respects_excludes(tmp_path: Path):
     assert 'release = "v2026.12.10"' in (
         tmp_path / "sphinx_docs_build" / "source" / "conf.py"
     ).read_text(encoding="utf-8")
+    # Excluded files untouched
+    assert "2026.11.27b0" in (tmp_path / "matter_spec.py").read_text(encoding="utf-8")
+    assert "v2026.11.27b0" in (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
 
 
 def test_bump_preserves_dep_pins_and_updates_cmake_and_msix(tmp_path: Path) -> None:
@@ -156,6 +159,3 @@ def test_bump_preserves_dep_pins_and_updates_cmake_and_msix(tmp_path: Path) -> N
         encoding="utf-8"
     )
     assert 'assert format_msix_version("2026.12.16b0") == "2026.12.16.0"' in msix_text
-    # Excluded files untouched
-    assert "2026.11.27b0" in (tmp_path / "matter_spec.py").read_text(encoding="utf-8")
-    assert "v2026.11.27b0" in (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
