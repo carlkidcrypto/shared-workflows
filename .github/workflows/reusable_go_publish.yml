@@ -1,0 +1,146 @@
+---
+name: Reusable Go Distributions
+
+on:
+  workflow_call:
+    inputs:
+      go-subdir:
+        description: Relative directory containing the Go module (e.g. 'go' or 'bindings/go')
+        required: false
+        type: string
+        default: 'go'
+      archive-name:
+        description: Output tarball filename inside dist-go/ (e.g. 'purpleair_api-go.tar.gz')
+        required: true
+        type: string
+      go-version:
+        description: Go toolchain version
+        required: false
+        type: string
+        default: '1.23'
+      python-version:
+        description: Python version for build helpers
+        required: false
+        type: string
+        default: '3.14'
+      third-party-repo:
+        description: Optional owner/repo to check out alongside the caller repository
+        required: false
+        type: string
+        default: ''
+      third-party-ref:
+        description: Git ref for third-party-repo
+        required: false
+        type: string
+        default: 'main'
+      third-party-path:
+        description: Checkout path for third-party-repo
+        required: false
+        type: string
+        default: ''
+      setup-cmd:
+        description: Bash command to install deps and build native/SWIG artifacts before Go tests
+        required: true
+        type: string
+      test-cmd:
+        description: Bash command run inside go-subdir to verify and test the Go module
+        required: false
+        type: string
+        default: 'go test -v ./...'
+      run-verify-syntax:
+        description: Whether to run reusable_verify_syntax before building Go artifacts
+        required: false
+        type: boolean
+        default: true
+      timeout-minutes:
+        description: Job timeout in minutes
+        required: false
+        type: number
+        default: 16
+
+permissions:
+  contents: read
+
+jobs:
+  verify-syntax:
+    if: ${{ inputs.run-verify-syntax }}
+    permissions:
+      contents: read
+    uses: carlkidcrypto/shared-workflows/.github/workflows/reusable_verify_syntax.yml@88de7dd78ef1a992d2509818afcf0c76a2c631eb
+
+  publish-go:
+    name: Build and Verify Go Distribution
+    needs: verify-syntax
+    if: ${{ always() && (needs.verify-syntax.result == 'success' || needs.verify-syntax.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          fetch-depth: 0
+
+      - name: Checkout third-party dependency
+        if: ${{ inputs.third-party-repo != '' }}
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          repository: ${{ inputs.third-party-repo }}
+          ref: ${{ inputs.third-party-ref }}
+          path: ${{ inputs.third-party-path }}
+
+      - name: Set up Python
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version: ${{ inputs.go-version }}
+
+      - name: Build native dependencies and SWIG Go bindings
+        shell: bash
+        env:
+          SETUP_CMD: ${{ inputs.setup-cmd }}
+        run: |
+          set -euo pipefail
+          eval "${SETUP_CMD}"
+
+      - name: Verify and test Go module
+        working-directory: ${{ inputs.go-subdir }}
+        shell: bash
+        env:
+          TEST_CMD: ${{ inputs.test-cmd }}
+        run: |
+          set -euo pipefail
+          eval "${TEST_CMD}"
+
+      - name: Package Go module archive
+        shell: bash
+        env:
+          GO_SUBDIR: ${{ inputs.go-subdir }}
+          ARCHIVE_NAME: ${{ inputs.archive-name }}
+        run: |
+          set -euo pipefail
+          mkdir -p dist-go
+          tar -czf "dist-go/${ARCHIVE_NAME}" -C "${GO_SUBDIR}" .
+
+      - name: Upload Go Module Archive Artifact
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: go-module-archive
+          path: dist-go/*.tar.gz
+
+      - name: Pre-warm Go module proxy
+        if: ${{ github.event_name == 'release' || github.event_name == 'workflow_dispatch' }}
+        shell: bash
+        env:
+          GO_SUBDIR: ${{ inputs.go-subdir }}
+          TARGET_TAG: ${{ github.event.release.tag_name || github.ref_name }}
+        run: |
+          if [ -n "${TARGET_TAG}" ]; then
+            MOD_PATH="github.com/${{ github.repository }}/${GO_SUBDIR}@${TARGET_TAG}"
+            echo "Pre-warming Go module proxy for ${MOD_PATH}..."
+            GOPROXY=https://proxy.golang.org go list -m "${MOD_PATH}" \
+              || echo "Notice: Go proxy indexing will complete once release tag is indexed."
+          fi
