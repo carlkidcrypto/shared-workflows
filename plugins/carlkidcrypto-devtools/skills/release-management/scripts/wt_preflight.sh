@@ -27,7 +27,7 @@ EOF
 
 resolve_abs_dir() {
     local target="$1"
-    if [ ! -d "$target" ]; then
+    if [[ ! -d "$target" ]]; then
         echo "Error: directory does not exist: $target" >&2
         return 1
     fi
@@ -53,10 +53,10 @@ get_primary_worktree() {
 
 cmd_check() {
     local repo_dir="."
-    while [ "$#" -gt 0 ]; do
+    while [[ "$#" -gt 0 ]]; do
         case "$1" in
             --repo-dir)
-                if [ "$#" -lt 2 ]; then
+                if [[ "$#" -lt 2 ]]; then
                     echo "Error: --repo-dir requires a path argument" >&2
                     return 2
                 fi
@@ -97,7 +97,7 @@ cmd_check() {
     local has_issues=0
 
     primary_branch="$(git -C "$primary_wt" symbolic-ref --short HEAD 2>/dev/null || echo "DETACHED")"
-    if [ "$primary_branch" != "main" ] && [ "$primary_branch" != "master" ]; then
+    if [[ "$primary_branch" != "main" && "$primary_branch" != "master" ]]; then
         echo "[WARN] Primary checkout branch is '$primary_branch' (expected 'main' or 'master')."
         has_issues=1
     else
@@ -105,7 +105,7 @@ cmd_check() {
     fi
 
     dirty_status="$(git -C "$primary_wt" status --porcelain)"
-    if [ -n "$dirty_status" ]; then
+    if [[ -n "$dirty_status" ]]; then
         echo "[WARN] Primary checkout has uncommitted changes:"
         printf '%s\n' "$dirty_status" | sed 's/^/  /'
         has_issues=1
@@ -113,13 +113,13 @@ cmd_check() {
         echo "[OK] Primary checkout working tree is clean."
     fi
 
-    if [ -d "$common_dir/refs" ]; then
+    if [[ -d "$common_dir/refs" ]]; then
         dup_refs="$(find "$common_dir/refs" -name "* (*" 2>/dev/null || true)"
     else
         dup_refs=""
     fi
 
-    if [ -n "$dup_refs" ]; then
+    if [[ -n "$dup_refs" ]]; then
         echo "[WARN] Cloud-sync duplicate refs detected in $common_dir/refs:"
         printf '%s\n' "$dup_refs" | sed 's/^/  /'
         echo "  To clean: find \"$common_dir/refs\" -name \"* (*\" -delete"
@@ -128,7 +128,7 @@ cmd_check() {
         echo "[OK] No cloud-sync duplicate refs found."
     fi
 
-    if [ "$has_issues" -ne 0 ]; then
+    if [[ "$has_issues" -ne 0 ]]; then
         echo ""
         echo "Summary: Preflight check found warnings."
         return 1
@@ -143,7 +143,7 @@ cmd_create() {
     local existing=0
     local positional=()
 
-    while [ "$#" -gt 0 ]; do
+    while [[ "$#" -gt 0 ]]; do
         case "$1" in
             --existing)
                 existing=1
@@ -164,7 +164,7 @@ cmd_create() {
         esac
     done
 
-    if [ "${#positional[@]}" -ne 3 ]; then
+    if [[ "${#positional[@]}" -ne 3 ]]; then
         echo "Error: create requires <repo-dir> <branch> <task-name>" >&2
         usage >&2
         return 2
@@ -186,21 +186,21 @@ cmd_create() {
     parent_dir="$(dirname "$primary_wt")"
     wt_path="${parent_dir}/wt-${repo_name}-${task_name}"
 
-    if [ -e "$wt_path" ]; then
+    if [[ -e "$wt_path" ]]; then
         echo "Error: target worktree path already exists (refusing to overwrite): $wt_path" >&2
         return 1
     fi
 
     local in_use
     in_use="$(git -C "$abs_repo" worktree list --porcelain | awk -v b="refs/heads/${branch}" '$1 == "branch" && $2 == b { print "yes"; exit }')"
-    if [ "$in_use" = "yes" ]; then
+    if [[ "$in_use" = "yes" ]]; then
         echo "Error: branch '$branch' is already checked out in an existing worktree." >&2
         return 1
     fi
 
     git -C "$abs_repo" fetch origin
 
-    if [ "$existing" -eq 1 ]; then
+    if [[ "$existing" -eq 1 ]]; then
         git -C "$abs_repo" worktree add "$wt_path" "$branch"
     else
         local base_ref="origin/main"
@@ -219,7 +219,7 @@ cmd_create() {
 }
 
 cmd_prune() {
-    if [ "$#" -lt 2 ]; then
+    if [[ "$#" -lt 2 ]]; then
         echo "Error: prune requires <repo-dir> <worktree-path>" >&2
         usage >&2
         return 2
@@ -232,20 +232,20 @@ cmd_prune() {
     abs_repo="$(resolve_abs_dir "$repo_dir")"
     primary_wt="$(get_primary_worktree "$abs_repo")"
 
-    if [ -d "$wt_path" ]; then
+    if [[ -d "$wt_path" ]]; then
         abs_wt="$(resolve_abs_dir "$wt_path")"
     else
         abs_wt="$wt_path"
     fi
 
-    if [ "$abs_wt" = "$primary_wt" ]; then
+    if [[ "$abs_wt" = "$primary_wt" ]]; then
         echo "Error: refusing to remove primary checkout: $primary_wt" >&2
         return 1
     fi
 
     local registered
     registered="$(git -C "$abs_repo" worktree list --porcelain | awk -v target="$abs_wt" '$1 == "worktree" { sub(/^worktree /, ""); if ($0 == target) { print "yes"; exit } }')"
-    if [ "$registered" != "yes" ]; then
+    if [[ "$registered" != "yes" ]]; then
         echo "Error: worktree path is not registered in $abs_repo: $abs_wt" >&2
         return 1
     fi
@@ -257,7 +257,7 @@ cmd_prune() {
 }
 
 main() {
-    if [ "$#" -eq 0 ]; then
+    if [[ "$#" -eq 0 ]]; then
         usage >&2
         return 2
     fi

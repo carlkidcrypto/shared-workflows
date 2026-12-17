@@ -11,17 +11,32 @@ from __future__ import annotations
 
 import argparse
 import json
+import re
 import subprocess
 import sys
 from typing import Any
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+_UNSAFE_FLAGS = frozenset({"--upload-pack", "--receive-pack", "--exec"})
+
+
+def _validate_cmd_arg(arg: str) -> str:
+    """Validate a subprocess argument against control characters and unsafe flags."""
+    if not isinstance(arg, str) or _CONTROL_CHARS_RE.search(arg):
+        raise ValueError(f"Unsafe subprocess argument: {arg!r}")
+    if arg.split("=", 1)[0] in _UNSAFE_FLAGS:
+        raise ValueError(f"Disallowed subprocess flag: {arg!r}")
+    return arg
+
 
 def _run_gh(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
+    safe_args = [_validate_cmd_arg(arg) for arg in args]
     return subprocess.run(
-        ["gh", *args],
+        ["gh", *safe_args],
         text=True,
         capture_output=True,
         check=check,
+        shell=False,
     )
 
 
@@ -59,13 +74,11 @@ def retarget_pr(
         "dry_run": dry_run,
     }
 
-    if dry_run:
-        return result
+    if not dry_run:
+        if stack_number is not None:
+            unstack_pr(repo, int(stack_number))
 
-    if stack_number is not None:
-        unstack_pr(repo, int(stack_number))
-
-    _run_gh(["pr", "edit", str(pr_number), "--repo", repo, "--base", new_base])
+        _run_gh(["pr", "edit", str(pr_number), "--repo", repo, "--base", new_base])
     return result
 
 

@@ -4,6 +4,7 @@
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 from typing import Any, List, Optional, Tuple
@@ -52,16 +53,35 @@ def find_gh() -> str:
         ) from exc
 
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+_UNSAFE_FLAGS = frozenset({"--upload-pack", "--receive-pack", "--exec"})
+
+
+def _validate_cmd_arg(arg: str) -> str:
+    """Validate a subprocess argument against control characters and unsafe flags."""
+    if not isinstance(arg, str) or _CONTROL_CHARS_RE.search(arg):
+        raise ValueError(f"Unsafe subprocess argument: {arg!r}")
+    flag_name = arg.split("=", 1)[0]
+    if flag_name in _UNSAFE_FLAGS:
+        raise ValueError(f"Disallowed subprocess flag: {arg!r}")
+    return arg
+
+
 def run_gh(
     gh_bin: str,
     args: List[str],
     check: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """Run a `gh` subcommand and return the completed process."""
-    res = subprocess.run([gh_bin, *args], text=True, capture_output=True)
+    if not isinstance(gh_bin, str) or not gh_bin or _CONTROL_CHARS_RE.search(gh_bin):
+        raise ValueError(f"Invalid gh executable path: {gh_bin!r}")
+    safe_args = [_validate_cmd_arg(arg) for arg in args]
+    res = subprocess.run(
+        [gh_bin, *safe_args], text=True, capture_output=True, shell=False
+    )
     if check and res.returncode != 0:
         raise RuntimeError(
-            f"`gh {' '.join(args)}` failed (exit {res.returncode}): {res.stderr.strip()}"
+            f"`gh {' '.join(safe_args)}` failed (exit {res.returncode}): {res.stderr.strip()}"
         )
     return res
 

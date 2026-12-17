@@ -14,6 +14,7 @@ Read-only on registries and releases unless `--update-notes` is explicitly passe
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -21,6 +22,8 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 DEFAULT_OWNER = "carlkidcrypto"
+REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+TAG_RE = re.compile(r"^[A-Za-z0-9._+\-/]+$")
 
 REPO_REGISTRY_MAP: Dict[str, Dict[str, str]] = {
     "ezsnmp": {"pypi": "ezsnmp"},
@@ -41,6 +44,22 @@ REPO_REGISTRY_MAP: Dict[str, Dict[str, str]] = {
     },
     "purpleair-matterbridge": {"npm": "purpleair-matterbridge"},
 }
+
+
+def validate_repo(full_repo: str) -> str:
+    """Validate repository identifier as `owner/repo`."""
+    candidate = full_repo.strip()
+    if not REPO_RE.match(candidate) or ".." in candidate:
+        raise ValueError(f"Invalid repository identifier: {full_repo!r}")
+    return candidate
+
+
+def validate_tag(tag: str) -> str:
+    """Validate release tag format."""
+    candidate = tag.strip()
+    if not TAG_RE.match(candidate) or ".." in candidate or candidate.startswith("-"):
+        raise ValueError(f"Invalid release tag: {tag!r}")
+    return candidate
 
 
 def default_workspace_root() -> Path:
@@ -81,13 +100,15 @@ def get_release_workflow_runs(
     gh_bin: str, full_repo: str, tag: str
 ) -> List[Dict[str, Any]]:
     """Return release-event workflow runs matching `tag`."""
+    safe_repo = validate_repo(full_repo)
+    safe_tag = validate_tag(tag)
     res = subprocess.run(
         [
             gh_bin,
             "run",
             "list",
             "--repo",
-            full_repo,
+            safe_repo,
             "--event",
             "release",
             "-L",
@@ -101,19 +122,21 @@ def get_release_workflow_runs(
     if res.returncode != 0:
         return []
     runs = json.loads(res.stdout or "[]")
-    return [r for r in runs if r.get("headBranch") == tag]
+    return [r for r in runs if r.get("headBranch") == safe_tag]
 
 
 def get_release_assets(gh_bin: str, full_repo: str, tag: str) -> List[str]:
     """Return asset filenames attached to the GitHub Release."""
+    safe_repo = validate_repo(full_repo)
+    safe_tag = validate_tag(tag)
     res = subprocess.run(
         [
             gh_bin,
             "release",
             "view",
-            tag,
+            safe_tag,
             "--repo",
-            full_repo,
+            safe_repo,
             "--json",
             "assets",
         ],
@@ -154,7 +177,10 @@ def update_release_notes(
     workspace_root: Path, full_repo: str, repo_name: str, tag: str
 ) -> Dict[str, Any]:
     """Fetch tags in the local clone and run shared-workflows generate_release_notes.py --publish."""
-    repo_dir = workspace_root / repo_name
+    safe_repo = validate_repo(full_repo)
+    safe_tag = validate_tag(tag)
+    safe_repo_name = safe_repo.split("/", 1)[1]
+    repo_dir = workspace_root / safe_repo_name
     script = (
         workspace_root / "shared-workflows" / "scripts" / "generate_release_notes.py"
     )
@@ -172,11 +198,11 @@ def update_release_notes(
             sys.executable,
             str(script),
             "--repo",
-            full_repo,
+            safe_repo,
             "--tag",
-            tag,
+            safe_tag,
             "--package",
-            repo_name,
+            safe_repo_name,
             "--publish",
         ],
         cwd=str(cwd),
@@ -228,23 +254,29 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
 def main(argv: Optional[List[str]] = None) -> int:
     """CLI entrypoint."""
     args = parse_args(argv)
-    full_repo = args.repo if "/" in args.repo else f"{DEFAULT_OWNER}/{args.repo}"
+    raw_repo = args.repo if "/" in args.repo else f"{DEFAULT_OWNER}/{args.repo}"
+    try:
+        full_repo = validate_repo(raw_repo)
+        safe_tag = validate_tag(args.tag)
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     repo_name = full_repo.split("/", 1)[1]
     gh_bin = resolve_gh()
 
     notes_result = None
     if args.update_notes:
         notes_result = update_release_notes(
-            args.workspace_root.expanduser().resolve(), full_repo, repo_name, args.tag
+            args.workspace_root.expanduser().resolve(), full_repo, repo_name, safe_tag
         )
 
-    runs = get_release_workflow_runs(gh_bin, full_repo, args.tag)
-    assets = get_release_assets(gh_bin, full_repo, args.tag)
+    runs = get_release_workflow_runs(gh_bin, full_repo, safe_tag)
+    assets = get_release_assets(gh_bin, full_repo, safe_tag)
     registries = check_live_registries(repo_name)
 
     payload: Dict[str, Any] = {
         "repo": full_repo,
-        "tag": args.tag,
+        "tag": safe_tag,
         "notes_update": notes_result,
         "workflow_runs": runs,
         "release_assets": assets,
@@ -254,7 +286,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if args.json_output:
         print(json.dumps(payload, indent=2))
     else:
-        print(f"=== Post-Release Check: {full_repo} @ {args.tag} ===")
+        print(f"=== Post-Release Check: {full_repo} @ {safe_tag} ===")
         if notes_result is not None:
             print(
                 f"Release notes update: {'OK' if notes_result['ok'] else 'FAILED'}"

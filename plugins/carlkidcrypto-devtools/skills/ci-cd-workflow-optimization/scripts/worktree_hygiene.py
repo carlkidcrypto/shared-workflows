@@ -275,35 +275,34 @@ def main(argv: Optional[List[str]] = None) -> int:
 
     if args.json_output:
         print(json.dumps({"root": str(args.root), "repos": reports}, indent=2))
-        return 0
-
-    if not reports:
+    elif not reports:
         print(f"No primary git repositories found under {args.root}.")
-        return 0
-
-    for rep in reports:
-        status = "OK" if rep["primary_ok"] else "WARN"
-        print(
-            f"=== {rep['name']} [{status}] branch={rep['current_branch']} "
-            f"(default={rep['default_branch']}, dirty={rep['dirty_count']}) ==="
-        )
-        for wt in rep["worktrees"]:
-            marker = " [STALE]" if wt["stale"] else ""
-            dirty_note = " [dirty]" if wt["dirty"] else ""
-            reasons = (
-                f" ({', '.join(wt['stale_reasons'])})" if wt["stale_reasons"] else ""
-            )
+    else:
+        for rep in reports:
+            status = "OK" if rep["primary_ok"] else "WARN"
             print(
-                f"  - {wt['path']} [{wt['branch'] or 'detached'}]{marker}{dirty_note}{reasons}"
+                f"=== {rep['name']} [{status}] branch={rep['current_branch']} "
+                f"(default={rep['default_branch']}, dirty={rep['dirty_count']}) ==="
             )
-        if rep["pruned_worktrees"]:
-            print(f"  Pruned worktrees: {rep['pruned_worktrees']}")
-        if rep["cloud_sync_refs"]:
-            print(f"  Cloud-sync refs ({len(rep['cloud_sync_refs'])}):")
-            for ref in rep["cloud_sync_refs"]:
-                print(f"    ! {ref}")
-        if rep["cleaned_cloud_refs"]:
-            print(f"  Cleaned cloud-sync refs: {rep['cleaned_cloud_refs']}")
+            for wt in rep["worktrees"]:
+                marker = " [STALE]" if wt["stale"] else ""
+                dirty_note = " [dirty]" if wt["dirty"] else ""
+                reasons = (
+                    f" ({', '.join(wt['stale_reasons'])})"
+                    if wt["stale_reasons"]
+                    else ""
+                )
+                print(
+                    f"  - {wt['path']} [{wt['branch'] or 'detached'}]{marker}{dirty_note}{reasons}"
+                )
+            if rep["pruned_worktrees"]:
+                print(f"  Pruned worktrees: {rep['pruned_worktrees']}")
+            if rep["cloud_sync_refs"]:
+                print(f"  Cloud-sync refs ({len(rep['cloud_sync_refs'])}):")
+                for ref in rep["cloud_sync_refs"]:
+                    print(f"    ! {ref}")
+            if rep["cleaned_cloud_refs"]:
+                print(f"  Cleaned cloud-sync refs: {rep['cleaned_cloud_refs']}")
 
     return 0
 

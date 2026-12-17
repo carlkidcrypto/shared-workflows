@@ -32,6 +32,10 @@ DEFAULT_REPOS = [
 
 USES_RE = re.compile(r"^\s*(?:-\s*)?uses:\s*[\"']?([^\"'\s#]+)[\"']?")
 SHA40_RE = re.compile(r"^[0-9a-fA-F]{40}$")
+REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+WORKFLOW_FILENAME_RE = re.compile(r"^[A-Za-z0-9._-]+\.ya?ml$", re.IGNORECASE)
+CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+ALLOWED_GH_SUBCOMMANDS = frozenset({"api", "repo"})
 
 
 def find_gh() -> Optional[str]:
@@ -46,14 +50,33 @@ def find_gh() -> Optional[str]:
     return None
 
 
+def _validate_gh_args(gh_bin: str, args: List[str]) -> List[str]:
+    """Validate `gh` binary path and subcommand arguments before subprocess execution."""
+    if not gh_bin or CONTROL_CHAR_RE.search(gh_bin) or not Path(gh_bin).is_file():
+        raise ValueError(f"Invalid gh binary path: {gh_bin!r}")
+    if not args or args[0] not in ALLOWED_GH_SUBCOMMANDS:
+        raise ValueError(f"Disallowed gh subcommand: {args[:1]!r}")
+    validated: List[str] = []
+    for arg in args:
+        if not isinstance(arg, str) or CONTROL_CHAR_RE.search(arg):
+            raise ValueError(f"Invalid gh argument: {arg!r}")
+        validated.append(arg)
+    return validated
+
+
 def run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:
     """Run a `gh` subcommand and return the completed process."""
-    return subprocess.run([gh_bin, *args], text=True, capture_output=True)
+    safe_args = _validate_gh_args(gh_bin, args)
+    return subprocess.run([gh_bin, *safe_args], text=True, capture_output=True)
 
 
 def normalize_repo(repo_arg: str) -> str:
-    """Normalize a repository argument to `owner/repo`."""
-    return repo_arg if "/" in repo_arg else f"{DEFAULT_OWNER}/{repo_arg}"
+    """Normalize and validate a repository argument to `owner/repo`."""
+    candidate = repo_arg.strip()
+    full_repo = candidate if "/" in candidate else f"{DEFAULT_OWNER}/{candidate}"
+    if not REPO_RE.match(full_repo) or ".." in full_repo:
+        raise ValueError(f"Invalid repository identifier: {repo_arg!r}")
+    return full_repo
 
 
 def detect_current_repo(gh_bin: Optional[str]) -> Optional[str]:
@@ -63,8 +86,14 @@ def detect_current_repo(gh_bin: Optional[str]) -> Optional[str]:
     res = run_gh(
         gh_bin, ["repo", "view", "--json", "nameWithOwner", "-q", ".nameWithOwner"]
     )
-    if res.returncode == 0 and res.stdout.strip():
-        return res.stdout.strip()
+    detected = res.stdout.strip()
+    if (
+        res.returncode == 0
+        and detected
+        and REPO_RE.match(detected)
+        and ".." not in detected
+    ):
+        return detected
     return None
 
 
@@ -175,7 +204,7 @@ def check_remote_workflows(gh_bin: str, full_repo: str) -> Dict[str, Any]:
     findings: List[Dict[str, Any]] = []
     for entry in entries:
         name = entry.get("name", "")
-        if not name.lower().endswith((".yml", ".yaml")):
+        if not WORKFLOW_FILENAME_RE.match(name) or ".." in name:
             continue
         file_res = run_gh(
             gh_bin,
@@ -260,14 +289,18 @@ def main(argv: Optional[List[str]] = None) -> int:
     gh_bin = find_gh()
 
     target_repos: List[str] = []
-    if args.all_repos:
-        target_repos = [f"{DEFAULT_OWNER}/{r}" for r in DEFAULT_REPOS]
-    elif args.repos:
-        target_repos = [normalize_repo(r) for r in args.repos]
-    else:
-        detected = detect_current_repo(gh_bin)
-        if detected:
-            target_repos = [detected]
+    try:
+        if args.all_repos:
+            target_repos = [normalize_repo(r) for r in DEFAULT_REPOS]
+        elif args.repos:
+            target_repos = [normalize_repo(r) for r in args.repos]
+        else:
+            detected = detect_current_repo(gh_bin)
+            if detected:
+                target_repos = [detected]
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
 
     local_wf_dir = Path.cwd() / ".github" / "workflows"
     if not target_repos and args.check_workflows and local_wf_dir.is_dir():

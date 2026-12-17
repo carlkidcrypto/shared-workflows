@@ -367,45 +367,44 @@ def main(argv: Optional[List[str]] = None) -> int:
             )
         else:
             print(json.dumps(all_results, indent=2))
-        return 0
-
-    by_repo: Dict[str, List[Dict[str, Any]]] = {}
-    for item in all_results:
-        by_repo.setdefault(item["repo"], []).append(item)
-
-    if not by_repo:
-        print("No matching open PRs found.")
     else:
-        for repo, prs in by_repo.items():
-            print(f"=== {repo} ({len(prs)} open PRs) ===")
-            for p in prs:
-                behind = "?" if p["behind_by"] is None else str(p["behind_by"])
-                line = (
-                    f"  #{p['number']} [{p['mergeable']}] behind={behind} "
-                    f"{p['headRefName']} -> {p['baseRefName']} "
-                    f"| pass={p['pass']} fail={p['fail']} pend={p['pending']} skip={p['skip']}"
-                )
-                if p["sample_fails"]:
-                    line += f" | failed={p['sample_fails']}"
-                print(line)
+        by_repo: Dict[str, List[Dict[str, Any]]] = {}
+        for item in all_results:
+            by_repo.setdefault(item["repo"], []).append(item)
 
-    if args.release_runs:
-        runs_by_repo: Dict[str, List[Dict[str, Any]]] = {}
-        for run in all_release_runs:
-            runs_by_repo.setdefault(run["repo"], []).append(run)
-        if not runs_by_repo:
-            print("\nNo matching release/publish workflow runs found.")
+        if not by_repo:
+            print("No matching open PRs found.")
         else:
-            print("\n=== Recent Release / Publish Workflow Runs ===")
-            for repo, runs in runs_by_repo.items():
-                print(f"--- {repo} ({len(runs)}) ---")
-                for r in runs:
-                    outcome = r["conclusion"] or r["status"] or "unknown"
-                    print(
-                        f"  [{outcome}] {r['workflowName']} "
-                        f"({r['event']} @ {r['headBranch']}) "
-                        f"#{r['id']} {r['createdAt']}"
+            for repo, prs in by_repo.items():
+                print(f"=== {repo} ({len(prs)} open PRs) ===")
+                for p in prs:
+                    behind = "?" if p["behind_by"] is None else str(p["behind_by"])
+                    line = (
+                        f"  #{p['number']} [{p['mergeable']}] behind={behind} "
+                        f"{p['headRefName']} -> {p['baseRefName']} "
+                        f"| pass={p['pass']} fail={p['fail']} pend={p['pending']} skip={p['skip']}"
                     )
+                    if p["sample_fails"]:
+                        line += f" | failed={p['sample_fails']}"
+                    print(line)
+
+        if args.release_runs:
+            runs_by_repo: Dict[str, List[Dict[str, Any]]] = {}
+            for run in all_release_runs:
+                runs_by_repo.setdefault(run["repo"], []).append(run)
+            if not runs_by_repo:
+                print("\nNo matching release/publish workflow runs found.")
+            else:
+                print("\n=== Recent Release / Publish Workflow Runs ===")
+                for repo, runs in runs_by_repo.items():
+                    print(f"--- {repo} ({len(runs)}) ---")
+                    for r in runs:
+                        outcome = r["conclusion"] or r["status"] or "unknown"
+                        print(
+                            f"  [{outcome}] {r['workflowName']} "
+                            f"({r['event']} @ {r['headBranch']}) "
+                            f"#{r['id']} {r['createdAt']}"
+                        )
 
     return 0
 

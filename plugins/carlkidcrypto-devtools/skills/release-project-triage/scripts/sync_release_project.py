@@ -12,9 +12,17 @@ import re
 import shutil
 import subprocess
 import sys
+from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
 DEFAULT_OWNER = "carlkidcrypto"
+REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+OWNER_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+TAG_RE = re.compile(r"^[A-Za-z0-9._+\-/]+$")
+CONTROL_CHAR_RE = re.compile(r"[\x00-\x1f\x7f]")
+ALLOWED_GH_SUBCOMMANDS = frozenset(
+    {"release", "api", "issue", "pr", "project", "label"}
+)
 
 # Standard searchable label catalog (name -> (hex_color, description))
 LABEL_CATALOG: Dict[str, Tuple[str, str]] = {
@@ -56,14 +64,51 @@ def find_gh() -> str:
     raise FileNotFoundError("GitHub CLI (`gh`) not found in PATH or standard locations")
 
 
+def _validate_gh_args(gh_bin: str, args: Sequence[str]) -> List[str]:
+    """Validate `gh` binary path and subcommand arguments before subprocess execution."""
+    if not gh_bin or CONTROL_CHAR_RE.search(gh_bin) or not Path(gh_bin).is_file():
+        raise ValueError(f"Invalid gh binary path: {gh_bin!r}")
+    if not args or args[0] not in ALLOWED_GH_SUBCOMMANDS:
+        raise ValueError(f"Disallowed gh subcommand: {list(args[:1])!r}")
+    validated: List[str] = []
+    for arg in args:
+        if not isinstance(arg, str) or CONTROL_CHAR_RE.search(arg):
+            raise ValueError(f"Invalid gh argument: {arg!r}")
+        validated.append(arg)
+    return validated
+
+
 def run_gh(gh_bin: str, args: Sequence[str]) -> subprocess.CompletedProcess[str]:
     """Run a `gh` subcommand and return the completed process."""
-    return subprocess.run([gh_bin, *args], text=True, capture_output=True)
+    safe_args = _validate_gh_args(gh_bin, args)
+    return subprocess.run([gh_bin, *safe_args], text=True, capture_output=True)
 
 
 def normalize_repo(owner: str, repo: str) -> str:
-    """Normalize repo argument into `owner/repo`."""
-    return repo if "/" in repo else f"{owner}/{repo}"
+    """Normalize and validate repo argument into `owner/repo`."""
+    clean_owner = owner.strip()
+    clean_repo = repo.strip()
+    if not OWNER_RE.match(clean_owner) or ".." in clean_owner:
+        raise ValueError(f"Invalid repository owner: {owner!r}")
+    full_repo = clean_repo if "/" in clean_repo else f"{clean_owner}/{clean_repo}"
+    if not REPO_RE.match(full_repo) or ".." in full_repo:
+        raise ValueError(f"Invalid repository identifier: {repo!r}")
+    return full_repo
+
+
+def validate_tag(tag: Optional[str]) -> Optional[str]:
+    """Validate an optional release tag or git ref."""
+    if tag is None:
+        return None
+    candidate = tag.strip()
+    if (
+        not candidate
+        or not TAG_RE.match(candidate)
+        or ".." in candidate
+        or candidate.startswith("-")
+    ):
+        raise ValueError(f"Invalid release tag or ref: {tag!r}")
+    return candidate
 
 
 def extract_numbers_from_commits(
@@ -656,16 +701,24 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
 
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
+    try:
+        full_repo = normalize_repo(args.owner, args.repo)
+        from_tag = validate_tag(args.from_tag)
+        to_tag = validate_tag(args.to_tag)
+        if args.project is not None and args.project <= 0:
+            raise ValueError(f"Project number must be positive: {args.project!r}")
+    except ValueError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        return 2
     gh_bin = find_gh()
-    full_repo = normalize_repo(args.owner, args.repo)
     owner = full_repo.split("/")[0]
 
     result = sync_release_items(
         gh_bin=gh_bin,
         full_repo=full_repo,
         owner=owner,
-        from_tag=args.from_tag,
-        to_tag=args.to_tag,
+        from_tag=from_tag,
+        to_tag=to_tag,
         include_open=args.include_open,
         project_number=args.project,
         label_only=args.label_only,
