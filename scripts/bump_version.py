@@ -216,18 +216,22 @@ def _update_conf_py(path: Path, old_ver: str, new_ver: str, dry_run: bool) -> bo
     return True
 
 
-def _update_generic_file(
-    path: Path,
+def _calsemver_core(ver: str) -> str:
+    """Return the numeric YYYY.M.D core from a CalSemVer/SemVer version string."""
+    match = re.match(r"^(\d+\.\d+\.\d+)", ver.strip())
+    return match.group(1) if match else ver.strip()
+
+
+def _replace_version_tokens(
+    text: str,
     old_ver: str,
     new_ver: str,
     old_semver: str,
     new_semver: str,
     use_semver: bool,
-    dry_run: bool,
-) -> bool:
-    """Replace version strings in a text file."""
-    original = path.read_text(encoding="utf-8")
-    updated = original
+) -> str:
+    """Replace version tokens in text using PEP 440 or SemVer preferences."""
+    updated = text
     if use_semver:
         updated = updated.replace(f"v{old_semver}", f"v{new_semver}").replace(
             old_semver, new_semver
@@ -240,6 +244,63 @@ def _update_generic_file(
             updated = updated.replace(f"v{old_semver}", f"v{new_semver}").replace(
                 old_semver, new_semver
             )
+    return updated
+
+
+def _update_generic_file(
+    path: Path,
+    old_ver: str,
+    new_ver: str,
+    old_semver: str,
+    new_semver: str,
+    use_semver: bool,
+    dry_run: bool,
+) -> bool:
+    """Replace version strings in a text file."""
+    original = path.read_text(encoding="utf-8")
+    if path.name in ("pyproject.toml", "setup.cfg"):
+        # Preserve external package dependency pins (e.g. "purpleair_api>=2026.12.10b0").
+        lines: List[str] = []
+        for line in original.splitlines(keepends=True):
+            if re.search(
+                r"(?:>=|<=|~=|\!=|==)\s*v?(?:"
+                + re.escape(old_ver)
+                + "|"
+                + re.escape(old_semver)
+                + ")",
+                line,
+            ):
+                lines.append(line)
+            else:
+                lines.append(
+                    _replace_version_tokens(
+                        line, old_ver, new_ver, old_semver, new_semver, use_semver
+                    )
+                )
+        updated = "".join(lines)
+    else:
+        updated = _replace_version_tokens(
+            original, old_ver, new_ver, old_semver, new_semver, use_semver
+        )
+
+    old_core = _calsemver_core(old_ver)
+    new_core = _calsemver_core(new_ver)
+    if path.name == "CMakeLists.txt" and old_core != new_core:
+        updated = re.sub(
+            rf"(project\s*\([^)]*\bVERSION\s+){re.escape(old_core)}(\b)",
+            rf"\g<1>{new_core}\g<2>",
+            updated,
+        )
+    elif path.name == "test_desktop_packaging.py" and old_core != new_core:
+        msix_lines: List[str] = []
+        for line in updated.splitlines(keepends=True):
+            if "format_msix_version" in line:
+                line = line.replace(f'"{old_core}.0"', f'"{new_core}.0"').replace(
+                    f"'{old_core}.0'", f"'{new_core}.0'"
+                )
+            msix_lines.append(line)
+        updated = "".join(msix_lines)
+
     if updated == original:
         return False
     if not dry_run:
@@ -350,7 +411,7 @@ def bump_repo_version(
         needles.extend([old_pep440, f"v{old_pep440}"])
 
     candidates = set(_git_grep_files(repo_root, needles, excludes))
-    for rel in extra_files + list(semver_files):
+    for rel in extra_files + list(semver_files) + ["CMakeLists.txt"]:
         if (repo_root / rel).is_file():
             candidates.add(rel)
 
