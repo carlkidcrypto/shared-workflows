@@ -118,6 +118,44 @@ def test_bump_multi_language_repo_and_respects_excludes(tmp_path: Path):
     assert 'release = "v2026.12.10"' in (
         tmp_path / "sphinx_docs_build" / "source" / "conf.py"
     ).read_text(encoding="utf-8")
+
+
+def test_bump_preserves_dep_pins_and_updates_cmake_and_msix(tmp_path: Path) -> None:
+    subprocess.run(["git", "init", "-q"], cwd=str(tmp_path), check=True)
+    subprocess.run(
+        ["git", "config", "user.email", "test@example.com"],
+        cwd=str(tmp_path),
+        check=True,
+    )
+    subprocess.run(
+        ["git", "config", "user.name", "Test User"], cwd=str(tmp_path), check=True
+    )
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "demo_dl"\nversion = "2026.12.10b0"\ndependencies = [\n  "purpleair_api>=2026.12.10b0",\n]\n',
+        encoding="utf-8",
+    )
+    (tmp_path / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\nproject(demo_dl VERSION 2026.12.10 LANGUAGES CXX)\n",
+        encoding="utf-8",
+    )
+    (tmp_path / "python_tests").mkdir()
+    (tmp_path / "python_tests" / "test_desktop_packaging.py").write_text(
+        'assert format_msix_version("2026.12.10b0") == "2026.12.10.0"\n',
+        encoding="utf-8",
+    )
+    subprocess.run(["git", "add", "."], cwd=str(tmp_path), check=True)
+    subprocess.run(["git", "commit", "-q", "-m", "init"], cwd=str(tmp_path), check=True)
+
+    mod.bump_repo_version(tmp_path, "2026.12.16b0", dry_run=False)
+    py_text = (tmp_path / "pyproject.toml").read_text(encoding="utf-8")
+    assert 'version = "2026.12.16b0"' in py_text
+    assert '"purpleair_api>=2026.12.10b0"' in py_text
+    cmake_text = (tmp_path / "CMakeLists.txt").read_text(encoding="utf-8")
+    assert "project(demo_dl VERSION 2026.12.16 LANGUAGES CXX)" in cmake_text
+    msix_text = (tmp_path / "python_tests" / "test_desktop_packaging.py").read_text(
+        encoding="utf-8"
+    )
+    assert 'assert format_msix_version("2026.12.16b0") == "2026.12.16.0"' in msix_text
     # Excluded files untouched
     assert "2026.11.27b0" in (tmp_path / "matter_spec.py").read_text(encoding="utf-8")
     assert "v2026.11.27b0" in (tmp_path / "CHANGELOG.md").read_text(encoding="utf-8")
