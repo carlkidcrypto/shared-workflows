@@ -51,7 +51,12 @@ def run_cmd(
     cmd: List[str], cwd: Optional[Path] = None
 ) -> subprocess.CompletedProcess[str]:
     """Run a command and capture output."""
-    return subprocess.run(cmd, cwd=cwd, text=True, capture_output=True)
+    safe_cmd = [str(arg) for arg in cmd]
+    if not safe_cmd or any(
+        "\x00" in arg or "\n" in arg or "\r" in arg for arg in safe_cmd
+    ):
+        raise ValueError("Unsafe command argument detected")
+    return subprocess.run(safe_cmd, cwd=cwd, text=True, capture_output=True)
 
 
 def clean_cloud_sync_refs(repo_dir: Path) -> List[str]:
