@@ -24,17 +24,46 @@ from pathlib import Path
 os.environ["PATH"] = f"/opt/homebrew/bin:/usr/local/bin:{os.environ.get('PATH', '')}"
 
 
+def _validate_cmd_args(cmd):
+    """Validate that cmd is a non-empty sequence of safe argument strings."""
+    if isinstance(cmd, str) or not isinstance(cmd, (list, tuple)) or not cmd:
+        raise ValueError("cmd must be a non-empty list or tuple of arguments")
+    safe_cmd = []
+    for arg in cmd:
+        arg_str = str(arg)
+        if "\x00" in arg_str or "\n" in arg_str or "\r" in arg_str:
+            raise ValueError(
+                f"Invalid control character in command argument: {arg_str!r}"
+            )
+        safe_cmd.append(arg_str)
+    return safe_cmd
+
+
+def _validate_ref_arg(value, name):
+    """Validate a git branch/ref/SHA CLI argument."""
+    if not isinstance(value, str) or not value:
+        raise ValueError(f"{name} must be a non-empty string")
+    if (
+        value.startswith("-")
+        or ".." in value
+        or not re.fullmatch(r"[A-Za-z0-9._/\-~^]+", value)
+    ):
+        raise ValueError(f"Invalid {name}: {value!r}")
+    return value
+
+
 def run_cmd(cmd, cwd=None, check=True):
-    """Run shell command and return stdout."""
+    """Run command (as argument list) without shell and return stdout."""
+    safe_cmd = _validate_cmd_args(cmd)
     res = subprocess.run(
-        cmd,
-        shell=True,
+        safe_cmd,
+        shell=False,
         cwd=cwd,
         text=True,
         capture_output=True,
     )
     if check and res.returncode != 0:
-        print(f"Error running: {cmd}", file=sys.stderr)
+        print(f"Error running: {' '.join(safe_cmd)}", file=sys.stderr)
         if res.stdout:
             print(f"STDOUT: {res.stdout}", file=sys.stderr)
         if res.stderr:
@@ -45,13 +74,16 @@ def run_cmd(cmd, cwd=None, check=True):
 
 def normalize_subject(text):
     """Normalize a commit subject or PR title for comparison."""
-    text = re.sub(r"\s*\(#\d+\)\s*$", "", text.strip())
-    return re.sub(r"\s+", " ", text).lower()
+    stripped = text.strip()
+    match = re.search(r"\(#\d+\)$", stripped)
+    if match:
+        stripped = stripped[: match.start()].rstrip()
+    return " ".join(stripped.split()).lower()
 
 
 def check_clean_working_tree(repo_dir):
     """Ensure working directory has no uncommitted changes."""
-    status = run_cmd("git status --porcelain", cwd=repo_dir)
+    status = run_cmd(["git", "status", "--porcelain"], cwd=repo_dir)
     if status:
         print(
             "Working directory has uncommitted changes. Please commit or stash before rebasing.",
@@ -63,14 +95,17 @@ def check_clean_working_tree(repo_dir):
 
 def get_commit_sha(repo_dir, ref):
     """Get commit SHA for a ref, or empty string if missing."""
-    return run_cmd(f"git rev-parse --verify {ref}", cwd=repo_dir, check=False)
+    return run_cmd(["git", "rev-parse", "--verify", ref], cwd=repo_dir, check=False)
 
 
 def is_ancestor(repo_dir, ancestor_ref, descendant_ref):
     """Return True if ancestor_ref is an ancestor of descendant_ref."""
+    safe_cmd = _validate_cmd_args(
+        ["git", "merge-base", "--is-ancestor", ancestor_ref, descendant_ref]
+    )
     res = subprocess.run(
-        f"git merge-base --is-ancestor {ancestor_ref} {descendant_ref}",
-        shell=True,
+        safe_cmd,
+        shell=False,
         cwd=repo_dir,
         capture_output=True,
     )
@@ -80,8 +115,17 @@ def is_ancestor(repo_dir, ancestor_ref, descendant_ref):
 def fetch_open_prs(repo_dir):
     """Fetch open non-fork PRs from GitHub."""
     out = run_cmd(
-        "gh pr list --state open --limit 100 "
-        "--json number,title,headRefName,baseRefName,headRefOid,isCrossRepository",
+        [
+            "gh",
+            "pr",
+            "list",
+            "--state",
+            "open",
+            "--limit",
+            "100",
+            "--json",
+            "number,title,headRefName,baseRefName,headRefOid,isCrossRepository",
+        ],
         cwd=repo_dir,
     )
     prs = json.loads(out) if out else []
@@ -91,8 +135,17 @@ def fetch_open_prs(repo_dir):
 def fetch_merged_prs(repo_dir, limit=40):
     """Fetch recently merged PRs from GitHub."""
     out = run_cmd(
-        f"gh pr list --state merged --limit {limit} "
-        "--json number,title,headRefName,headRefOid,mergedAt",
+        [
+            "gh",
+            "pr",
+            "list",
+            "--state",
+            "merged",
+            "--limit",
+            str(limit),
+            "--json",
+            "number,title,headRefName,headRefOid,mergedAt",
+        ],
         cwd=repo_dir,
         check=False,
     )
@@ -179,14 +232,11 @@ def ensure_local_branch(repo_dir, branch, dry_run=False):
         sys.exit(1)
 
     local_sha = get_commit_sha(repo_dir, f"refs/heads/{branch}")
-    if not local_sha:
-        if dry_run:
-            return remote_sha
-        run_cmd(f"git branch {branch} {remote_ref}", cwd=repo_dir)
-        return remote_sha
-
-    if local_sha != remote_sha and not dry_run:
-        run_cmd(f"git branch -f {branch} {remote_ref}", cwd=repo_dir)
+    if not dry_run:
+        if not local_sha:
+            run_cmd(["git", "branch", branch, remote_ref], cwd=repo_dir)
+        elif local_sha != remote_sha:
+            run_cmd(["git", "branch", "-f", branch, remote_ref], cwd=repo_dir)
     return remote_sha
 
 
@@ -212,7 +262,7 @@ def detect_old_root_base(repo_dir, base_ref, root_pr, merged_prs):
     if merged_ancestors:
         # Pick the newest ancestor along root_ref
         commits_raw = run_cmd(
-            f"git rev-list --reverse {base_ref}..{root_ref}",
+            ["git", "rev-list", "--reverse", f"{base_ref}..{root_ref}"],
             cwd=repo_dir,
             check=False,
         )
@@ -224,7 +274,7 @@ def detect_old_root_base(repo_dir, base_ref, root_pr, merged_prs):
 
     # 2. Match commits in base_ref..root_ref against base_ref subjects / merged PR titles
     commits_out = run_cmd(
-        f"git log --reverse --format=%H%x09%s {base_ref}..{root_ref}",
+        ["git", "log", "--reverse", "--format=%H%x09%s", f"{base_ref}..{root_ref}"],
         cwd=repo_dir,
         check=False,
     )
@@ -235,10 +285,10 @@ def detect_old_root_base(repo_dir, base_ref, root_pr, merged_prs):
             branch_commits.append((sha, subj))
 
     if not branch_commits:
-        return run_cmd(f"git merge-base {base_ref} {root_ref}", cwd=repo_dir)
+        return run_cmd(["git", "merge-base", base_ref, root_ref], cwd=repo_dir)
 
     base_subjects_out = run_cmd(
-        f"git log -n 60 --format=%s {base_ref}",
+        ["git", "log", "-n", "60", "--format=%s", base_ref],
         cwd=repo_dir,
         check=False,
     )
@@ -272,7 +322,7 @@ def detect_old_root_base(repo_dir, base_ref, root_pr, merged_prs):
 
     # 3. Check `git cherry` for identical patches already in base_ref
     cherry_out = run_cmd(
-        f"git cherry {base_ref} {root_ref}",
+        ["git", "cherry", base_ref, root_ref],
         cwd=repo_dir,
         check=False,
     )
@@ -284,7 +334,7 @@ def detect_old_root_base(repo_dir, base_ref, root_pr, merged_prs):
         return last_cherry_merged
 
     # 4. Fallback to merge-base
-    return run_cmd(f"git merge-base {base_ref} {root_ref}", cwd=repo_dir)
+    return run_cmd(["git", "merge-base", base_ref, root_ref], cwd=repo_dir)
 
 
 def rebase_single_stack(
@@ -314,7 +364,7 @@ def rebase_single_stack(
     # Step 1: Rebase Root Branch onto origin/<base>
     print(f"\n[Step 1] Rebasing root branch {root_branch} onto {base_ref}...")
     root_ref = f"origin/{root_branch}" if dry_run else root_branch
-    merge_base = run_cmd(f"git merge-base {base_ref} {root_ref}", cwd=repo_dir)
+    merge_base = run_cmd(["git", "merge-base", base_ref, root_ref], cwd=repo_dir)
 
     if merge_base != base_sha:
         resolved_old_base = old_base or detect_old_root_base(
@@ -327,9 +377,9 @@ def rebase_single_stack(
                 f"  [DRY-RUN] git rebase --onto {base_ref} {resolved_old_base} {root_branch}"
             )
         else:
-            run_cmd(f"git checkout {root_branch}", cwd=repo_dir)
+            run_cmd(["git", "checkout", root_branch], cwd=repo_dir)
             run_cmd(
-                f"git rebase --onto {base_ref} {resolved_old_base} {root_branch}",
+                ["git", "rebase", "--onto", base_ref, resolved_old_base, root_branch],
                 cwd=repo_dir,
             )
             print(f"  Successfully rebased {root_branch} onto {base_ref}.")
@@ -339,7 +389,9 @@ def rebase_single_stack(
     if push and not dry_run and root_pr["baseRefName"] != base_branch:
         print(f"  Updating PR #{root_num} base to {base_branch} via gh CLI...")
         run_cmd(
-            f"gh pr edit {root_num} --base {base_branch}", cwd=repo_dir, check=False
+            ["gh", "pr", "edit", str(root_num), "--base", base_branch],
+            cwd=repo_dir,
+            check=False,
         )
 
     # Step 2: Rebase Downstream Branches Sequentially
@@ -362,9 +414,16 @@ def rebase_single_stack(
                 f"  [DRY-RUN] git rebase --onto {parent_branch} {old_parent_sha} {child_branch}"
             )
         else:
-            run_cmd(f"git checkout {child_branch}", cwd=repo_dir)
+            run_cmd(["git", "checkout", child_branch], cwd=repo_dir)
             run_cmd(
-                f"git rebase --onto {parent_branch} {old_parent_sha} {child_branch}",
+                [
+                    "git",
+                    "rebase",
+                    "--onto",
+                    parent_branch,
+                    old_parent_sha,
+                    child_branch,
+                ],
                 cwd=repo_dir,
             )
             print(f"    Done rebasing {child_branch}.")
@@ -377,7 +436,10 @@ def rebase_single_stack(
         for pr in stack:
             branch = pr["headRefName"]
             print(f"  Pushing {branch} (PR #{pr['number']})...")
-            run_cmd(f"git push --force-with-lease origin {branch}", cwd=repo_dir)
+            run_cmd(
+                ["git", "push", "--force-with-lease", "origin", branch],
+                cwd=repo_dir,
+            )
         print("\nAll branches pushed successfully! CI check runs triggered.")
     elif not push:
         print(
@@ -397,7 +459,7 @@ def rebase_stack(
     check_clean_working_tree(repo_dir)
 
     print("Fetching origin...")
-    run_cmd("git fetch origin --prune", cwd=repo_dir)
+    run_cmd(["git", "fetch", "origin", "--prune"], cwd=repo_dir)
 
     open_prs = fetch_open_prs(repo_dir)
     if not open_prs:
@@ -455,14 +517,18 @@ def main():
     )
     args = parser.parse_args()
 
-    repo_root_out = run_cmd("git rev-parse --show-toplevel", check=False)
+    base_branch = _validate_ref_arg(args.base, "--base")
+    root_filter = _validate_ref_arg(args.root, "--root") if args.root else None
+    old_base = _validate_ref_arg(args.old_base, "--old-base") if args.old_base else None
+
+    repo_root_out = run_cmd(["git", "rev-parse", "--show-toplevel"], check=False)
     repo_dir = Path(repo_root_out) if repo_root_out else Path.cwd()
 
     rebase_stack(
         repo_dir,
-        base_branch=args.base,
-        root_filter=args.root,
-        old_base=args.old_base,
+        base_branch=base_branch,
+        root_filter=root_filter,
+        old_base=old_base,
         push=args.push,
         dry_run=args.dry_run,
     )

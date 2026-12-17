@@ -85,7 +85,9 @@ def slug_from_filename(filename: str | Path) -> str:
     """Convert a filename like 'ezsnmp_working_with_mibs_guide.rst' to 'ezsnmp-working-with-mibs-guide'."""
     stem = Path(filename).stem
     # Remove ' - POSTED' if present
-    stem = re.sub(r"\s*-\s*POSTED$", "", stem, flags=re.IGNORECASE)
+    prefix, sep, suffix = stem.rpartition("-")
+    if sep == "-" and suffix.strip().upper() == "POSTED":
+        stem = prefix.rstrip()
     # Convert underscores to hyphens and lowercase
     slug = stem.replace("_", "-").lower()
     slug = re.sub(r"[^a-z0-9-]+", "", slug)
@@ -170,7 +172,7 @@ def parse_draft(draft_path: Path) -> dict:
     tags: list[str] = ["Python", "Networking", "SNMP", "ezsnmp"]
     category = ""
 
-    date_m = re.search(r"^:Date:\s*(.+)$", raw, re.MULTILINE)
+    date_m = re.search(r"^:Date:[ \t]*([^\r\n]+)$", raw, re.MULTILINE)
     if date_m:
         date_raw = date_m.group(1).strip()
         try:
@@ -183,7 +185,7 @@ def parse_draft(draft_path: Path) -> dict:
     if time_m:
         reading_time = int(time_m.group(1))
 
-    tags_m = re.search(r"^:Tags:\s*(.+)$", raw, re.MULTILINE)
+    tags_m = re.search(r"^:Tags:[ \t]*([^\r\n]+)$", raw, re.MULTILINE)
     if tags_m:
         raw_tags = tags_m.group(1).split(",")
         tags = [t.strip().title() for t in raw_tags if t.strip()]
@@ -446,7 +448,7 @@ def register_in_index(
             if not re.search(
                 rf":link:\s*{re.escape(slug)}\s*$", cat_content, re.MULTILINE
             ):
-                c_grid_pattern = r"(\.\. grid:: 1\s*\n\s*:gutter: \d+\s*\n\n)"
+                c_grid_pattern = r"(\.\. grid:: 1[ \t]*\n[ \t]*:gutter: \d+[ \t]*\n\n)"
                 c_grid_match = re.search(c_grid_pattern, cat_content)
                 if c_grid_match:
                     cat_content = (
@@ -458,16 +460,14 @@ def register_in_index(
 
     # 2. Add grid card to index.rst under All Posts
     if not re.search(rf":link:\s*{re.escape(slug)}\s*$", content, re.MULTILINE):
-        grid_pattern = (
-            r"(All Posts\s*\n-+\s*\n\n\.\. grid:: 1\s*\n\s*:gutter: \d+\s*\n\n)"
-        )
+        grid_pattern = r"(All Posts[ \t]*\n-+[ \t]*\n\n\.\. grid:: 1[ \t]*\n[ \t]*:gutter: \d+[ \t]*\n\n)"
         grid_match = re.search(grid_pattern, content)
         if grid_match:
             content = (
                 content[: grid_match.end()] + card_snippet + content[grid_match.end() :]
             )
         else:
-            grid_fallback = r"(\.\. grid:: 1\s*\n\s*:gutter: \d+\s*\n\n)"
+            grid_fallback = r"(\.\. grid:: 1[ \t]*\n[ \t]*:gutter: \d+[ \t]*\n\n)"
             grid_match2 = re.search(grid_fallback, content)
             if grid_match2:
                 content = (

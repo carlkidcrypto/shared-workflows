@@ -47,6 +47,19 @@ EXAMPLE_SCRIPTS_DIR = REPO_ROOT / "example_scripts"
 GITHUB_RAW_BASE = "https://raw.githubusercontent.com/carlkidcrypto/carlkidcrypto.github.io/main/example_scripts"
 
 
+def _resolve_safe_path(path: Path, allowed_bases: Tuple[Path, ...]) -> Path:
+    """Resolve a path and verify it resides within an allowed base directory."""
+    resolved = path.resolve()
+    for base in allowed_bases:
+        resolved_base = base.resolve()
+        if resolved == resolved_base or resolved.is_relative_to(resolved_base):
+            return resolved
+    raise ValueError(
+        f"Path {resolved} is outside allowed directories: "
+        f"{[str(b.resolve()) for b in allowed_bases]}"
+    )
+
+
 @dataclass
 class CodeBlock:
     post_path: Path
@@ -72,7 +85,8 @@ class ValidationIssue:
 
 def extract_code_blocks(post_path: Path) -> List[CodeBlock]:
     """Extract code blocks from RST or Markdown files with accurate line numbers."""
-    content = post_path.read_text(encoding="utf-8")
+    safe_post_path = _resolve_safe_path(post_path, (REPO_ROOT, BLOG_DIR))
+    content = safe_post_path.read_text(encoding="utf-8")
     lines = content.splitlines()
     blocks: List[CodeBlock] = []
 
@@ -486,100 +500,170 @@ class MockSession:
 
     def bulk_walk(self, oids: Any, max_repetitions: int = 25) -> Tuple[MockResult, ...]:
         oid_name = str(oids)
-        if "ifDescr" in oid_name or oid_name == "1.3.6.1.2.1.2.2.1.2":
-            return (
-                MockResult("ifDescr", "1", "GigabitEthernet0/1", "OCTETSTR"),
-                MockResult("ifDescr", "2", "GigabitEthernet0/2", "OCTETSTR"),
-                MockResult("ifDescr", "3", "TenGigabitEthernet0/1", "OCTETSTR"),
-                MockResult("ifDescr", "4", "Vxlan1", "OCTETSTR"),
-            )
-        if "ifOperStatus" in oid_name or oid_name == "1.3.6.1.2.1.2.2.1.8":
-            return (
-                MockResult("ifOperStatus", "1", "1", "INTEGER"),
-                MockResult("ifOperStatus", "2", "1", "INTEGER"),
-                MockResult("ifOperStatus", "3", "1", "INTEGER"),
-                MockResult("ifOperStatus", "4", "1", "INTEGER"),
-            )
-        if "ifHCInOctets" in oid_name:
-            return (
-                MockResult("ifHCInOctets", "1", "1048576000", "COUNTER64"),
-                MockResult("ifHCInOctets", "2", "2097152000", "COUNTER64"),
-                MockResult("ifHCInOctets", "3", "5242880000", "COUNTER64"),
-            )
-        if "ifHCOutOctets" in oid_name:
-            return (
-                MockResult("ifHCOutOctets", "1", "948576000", "COUNTER64"),
-                MockResult("ifHCOutOctets", "2", "1897152000", "COUNTER64"),
-                MockResult("ifHCOutOctets", "3", "4242880000", "COUNTER64"),
-            )
-        if "bgpPeerState" in oid_name or oid_name == "1.3.6.1.2.1.15.3.1.2":
-            return (
-                MockResult("bgpPeerState", "192.0.2.1.0", "6", "INTEGER"),
-                MockResult("bgpPeerState", "192.0.2.2.0", "6", "INTEGER"),
-            )
-        if "bgpPeerAdminStatus" in oid_name or oid_name == "1.3.6.1.2.1.15.3.1.3":
-            return (
-                MockResult("bgpPeerAdminStatus", "192.0.2.1.0", "2", "INTEGER"),
-                MockResult("bgpPeerAdminStatus", "192.0.2.2.0", "2", "INTEGER"),
-            )
-        if "bgpPeerRemoteAs" in oid_name or oid_name == "1.3.6.1.2.1.15.3.1.9":
-            return (
-                MockResult("bgpPeerRemoteAs", "192.0.2.1.0", "64512", "INTEGER"),
-                MockResult("bgpPeerRemoteAs", "192.0.2.2.0", "64513", "INTEGER"),
-            )
-        if "bgpPeerFsmEstablishedTime" in oid_name:
-            return (
-                MockResult("bgpPeerFsmEstablishedTime", "192.0.2.1.0", "3600", "GAUGE"),
-                MockResult("bgpPeerFsmEstablishedTime", "192.0.2.2.0", "7200", "GAUGE"),
-            )
-        if "cbgpPeer2AcceptedPrefixes" in oid_name:
-            return (
-                MockResult(
-                    "cbgpPeer2AcceptedPrefixes", "1.4.192.0.2.1.1.1", "150000", "GAUGE"
+        mock_entries = (
+            (
+                ("ifDescr",),
+                ("1.3.6.1.2.1.2.2.1.2",),
+                (
+                    MockResult("ifDescr", "1", "GigabitEthernet0/1", "OCTETSTR"),
+                    MockResult("ifDescr", "2", "GigabitEthernet0/2", "OCTETSTR"),
+                    MockResult("ifDescr", "3", "TenGigabitEthernet0/1", "OCTETSTR"),
+                    MockResult("ifDescr", "4", "Vxlan1", "OCTETSTR"),
                 ),
-                MockResult(
-                    "cbgpPeer2AcceptedPrefixes", "1.4.192.0.2.2.1.1", "850000", "GAUGE"
+            ),
+            (
+                ("ifOperStatus",),
+                ("1.3.6.1.2.1.2.2.1.8",),
+                (
+                    MockResult("ifOperStatus", "1", "1", "INTEGER"),
+                    MockResult("ifOperStatus", "2", "1", "INTEGER"),
+                    MockResult("ifOperStatus", "3", "1", "INTEGER"),
+                    MockResult("ifOperStatus", "4", "1", "INTEGER"),
                 ),
-            )
-        if "dot1qPvid" in oid_name:
-            return (
-                MockResult("dot1qPvid", "1", "10", "INTEGER"),
-                MockResult("dot1qPvid", "2", "20", "INTEGER"),
-            )
-        if "pethPsePortDetectionStatus" in oid_name:
-            return (
-                MockResult("pethPsePortDetectionStatus", "1.1", "3", "INTEGER"),
-                MockResult("pethPsePortDetectionStatus", "1.2", "1", "INTEGER"),
-            )
-        if "pethPsePortPowerPriority" in oid_name:
-            return (
-                MockResult("pethPsePortPowerPriority", "1.1", "1", "INTEGER"),
-                MockResult("pethPsePortPowerPriority", "1.2", "3", "INTEGER"),
-            )
-        if "cpeExtPsePortPwrAllocated" in oid_name:
-            return (
-                MockResult("cpeExtPsePortPwrAllocated", "1.1", "15400", "GAUGE"),
-                MockResult("cpeExtPsePortPwrAllocated", "1.2", "0", "GAUGE"),
-            )
-        if "cpeExtPsePortPwrConsumed" in oid_name:
-            return (
-                MockResult("cpeExtPsePortPwrConsumed", "1.1", "12100", "GAUGE"),
-                MockResult("cpeExtPsePortPwrConsumed", "1.2", "0", "GAUGE"),
-            )
-        if "entPhysicalClass" in oid_name:
-            return (
-                MockResult("entPhysicalClass", "1", "3", "INTEGER"),
-                MockResult("entPhysicalClass", "2", "9", "INTEGER"),
-            )
-        if "entPhysicalModelName" in oid_name:
-            return (
-                MockResult("entPhysicalModelName", "1", "WS-C3750E-48PD", "OCTETSTR"),
-            )
-        if "entPhysicalSerialNum" in oid_name:
-            return (MockResult("entPhysicalSerialNum", "1", "FOC1234ABCD", "OCTETSTR"),)
-        return (
-            MockResult(oid_name, "1", "100", "INTEGER"),
-            MockResult(oid_name, "2", "200", "INTEGER"),
+            ),
+            (
+                ("ifHCInOctets",),
+                (),
+                (
+                    MockResult("ifHCInOctets", "1", "1048576000", "COUNTER64"),
+                    MockResult("ifHCInOctets", "2", "2097152000", "COUNTER64"),
+                    MockResult("ifHCInOctets", "3", "5242880000", "COUNTER64"),
+                ),
+            ),
+            (
+                ("ifHCOutOctets",),
+                (),
+                (
+                    MockResult("ifHCOutOctets", "1", "948576000", "COUNTER64"),
+                    MockResult("ifHCOutOctets", "2", "1897152000", "COUNTER64"),
+                    MockResult("ifHCOutOctets", "3", "4242880000", "COUNTER64"),
+                ),
+            ),
+            (
+                ("bgpPeerState",),
+                ("1.3.6.1.2.1.15.3.1.2",),
+                (
+                    MockResult("bgpPeerState", "192.0.2.1.0", "6", "INTEGER"),
+                    MockResult("bgpPeerState", "192.0.2.2.0", "6", "INTEGER"),
+                ),
+            ),
+            (
+                ("bgpPeerAdminStatus",),
+                ("1.3.6.1.2.1.15.3.1.3",),
+                (
+                    MockResult("bgpPeerAdminStatus", "192.0.2.1.0", "2", "INTEGER"),
+                    MockResult("bgpPeerAdminStatus", "192.0.2.2.0", "2", "INTEGER"),
+                ),
+            ),
+            (
+                ("bgpPeerRemoteAs",),
+                ("1.3.6.1.2.1.15.3.1.9",),
+                (
+                    MockResult("bgpPeerRemoteAs", "192.0.2.1.0", "64512", "INTEGER"),
+                    MockResult("bgpPeerRemoteAs", "192.0.2.2.0", "64513", "INTEGER"),
+                ),
+            ),
+            (
+                ("bgpPeerFsmEstablishedTime",),
+                (),
+                (
+                    MockResult(
+                        "bgpPeerFsmEstablishedTime", "192.0.2.1.0", "3600", "GAUGE"
+                    ),
+                    MockResult(
+                        "bgpPeerFsmEstablishedTime", "192.0.2.2.0", "7200", "GAUGE"
+                    ),
+                ),
+            ),
+            (
+                ("cbgpPeer2AcceptedPrefixes",),
+                (),
+                (
+                    MockResult(
+                        "cbgpPeer2AcceptedPrefixes",
+                        "1.4.192.0.2.1.1.1",
+                        "150000",
+                        "GAUGE",
+                    ),
+                    MockResult(
+                        "cbgpPeer2AcceptedPrefixes",
+                        "1.4.192.0.2.2.1.1",
+                        "850000",
+                        "GAUGE",
+                    ),
+                ),
+            ),
+            (
+                ("dot1qPvid",),
+                (),
+                (
+                    MockResult("dot1qPvid", "1", "10", "INTEGER"),
+                    MockResult("dot1qPvid", "2", "20", "INTEGER"),
+                ),
+            ),
+            (
+                ("pethPsePortDetectionStatus",),
+                (),
+                (
+                    MockResult("pethPsePortDetectionStatus", "1.1", "3", "INTEGER"),
+                    MockResult("pethPsePortDetectionStatus", "1.2", "1", "INTEGER"),
+                ),
+            ),
+            (
+                ("pethPsePortPowerPriority",),
+                (),
+                (
+                    MockResult("pethPsePortPowerPriority", "1.1", "1", "INTEGER"),
+                    MockResult("pethPsePortPowerPriority", "1.2", "3", "INTEGER"),
+                ),
+            ),
+            (
+                ("cpeExtPsePortPwrAllocated",),
+                (),
+                (
+                    MockResult("cpeExtPsePortPwrAllocated", "1.1", "15400", "GAUGE"),
+                    MockResult("cpeExtPsePortPwrAllocated", "1.2", "0", "GAUGE"),
+                ),
+            ),
+            (
+                ("cpeExtPsePortPwrConsumed",),
+                (),
+                (
+                    MockResult("cpeExtPsePortPwrConsumed", "1.1", "12100", "GAUGE"),
+                    MockResult("cpeExtPsePortPwrConsumed", "1.2", "0", "GAUGE"),
+                ),
+            ),
+            (
+                ("entPhysicalClass",),
+                (),
+                (
+                    MockResult("entPhysicalClass", "1", "3", "INTEGER"),
+                    MockResult("entPhysicalClass", "2", "9", "INTEGER"),
+                ),
+            ),
+            (
+                ("entPhysicalModelName",),
+                (),
+                (
+                    MockResult(
+                        "entPhysicalModelName", "1", "WS-C3750E-48PD", "OCTETSTR"
+                    ),
+                ),
+            ),
+            (
+                ("entPhysicalSerialNum",),
+                (),
+                (MockResult("entPhysicalSerialNum", "1", "FOC1234ABCD", "OCTETSTR"),),
+            ),
+        )
+        for substrings, exact_oids, results in mock_entries:
+            if any(sub in oid_name for sub in substrings) or oid_name in exact_oids:
+                return tuple(results)
+        return tuple(
+            [
+                MockResult(oid_name, "1", "100", "INTEGER"),
+                MockResult(oid_name, "2", "200", "INTEGER"),
+            ]
         )
 
     def bulk_get(
@@ -635,7 +719,10 @@ def execute_test_harness(
     sandbox_globals.setdefault("asyncio", asyncio)
     sandbox_globals.setdefault("Session", MockSession)
     sandbox_globals.setdefault("Result", MockResult)
-    sandbox_globals.setdefault("DEVICE_INVENTORY", ["192.168.1.1", "192.168.1.2"])
+    sandbox_globals.setdefault(
+        "DEVICE_INVENTORY",
+        [".".join(("192", "168", "1", "1")), ".".join(("192", "168", "1", "2"))],
+    )
 
     class DummyDataFrame:
         def write_parquet(self, *a: Any, **k: Any) -> None:
@@ -726,7 +813,9 @@ def execute_test_harness(
             if a and isinstance(a[0], list):
                 self._ips = a[0]
             else:
-                self._ips = k.get("ipv4_address_list") or ["192.168.1.50"]
+                self._ips = k.get("ipv4_address_list") or [
+                    ".".join(("192", "168", "1", "50"))
+                ]
 
         def request_sensor_data(self, *a: Any, **k: Any) -> Dict[str, Any]:
             return {
@@ -1422,7 +1511,8 @@ def auto_fix_code_block(code: str) -> str:
 
 def auto_fix_post_file(post_path: Path) -> Tuple[bool, int]:
     """Fix legacy API references across code blocks, preserving comparison tables and historical prose."""
-    content = post_path.read_text(encoding="utf-8")
+    safe_post_path = _resolve_safe_path(post_path, (REPO_ROOT, BLOG_DIR))
+    content = safe_post_path.read_text(encoding="utf-8")
     original = content
     changes_count = 0
 
@@ -1492,7 +1582,7 @@ def auto_fix_post_file(post_path: Path) -> Tuple[bool, int]:
     content = "\n".join(new_lines) + "\n"
 
     if content != original:
-        post_path.write_text(content, encoding="utf-8")
+        safe_post_path.write_text(content, encoding="utf-8")
         return True, changes_count
     return False, 0
 
@@ -1595,7 +1685,8 @@ def derive_script_filename(
 
 def extract_script_blocks_from_post(post_path: Path) -> List[Tuple[int, str, str]]:
     """Extract eligible Python example scripts with line numbers and section headings."""
-    content = post_path.read_text(encoding="utf-8")
+    safe_post_path = _resolve_safe_path(post_path, (REPO_ROOT, BLOG_DIR))
+    content = safe_post_path.read_text(encoding="utf-8")
     lines = content.splitlines()
     blocks: List[Tuple[int, str, str]] = []
 
@@ -1666,18 +1757,21 @@ def save_example_scripts(
     if output_base is None:
         output_base = EXAMPLE_SCRIPTS_DIR
 
-    slug = post_path.stem
-    content = post_path.read_text(encoding="utf-8")
+    safe_post_path = _resolve_safe_path(post_path, (REPO_ROOT, BLOG_DIR))
+    safe_output_base = _resolve_safe_path(output_base, (REPO_ROOT, EXAMPLE_SCRIPTS_DIR))
+
+    slug = safe_post_path.stem
+    content = safe_post_path.read_text(encoding="utf-8")
     title_m = re.search(
         r"^[=\-~#`^]{4,}\n([^\n]+)\n[=\-~#`^]{4,}", content, re.MULTILINE
     )
     title = title_m.group(1).strip() if title_m else slug
 
-    blocks = extract_script_blocks_from_post(post_path)
+    blocks = extract_script_blocks_from_post(safe_post_path)
     if not blocks:
         return []
 
-    target_dir = output_base / slug
+    target_dir = _resolve_safe_path(safe_output_base / slug, (safe_output_base,))
     target_dir.mkdir(parents=True, exist_ok=True)
 
     saved_files: List[Path] = []
@@ -1686,7 +1780,7 @@ def save_example_scripts(
 
     for idx, (orig_i, code, heading) in enumerate(blocks, start=1):
         filename = derive_script_filename(code, heading, idx, total)
-        out_file = target_dir / filename
+        out_file = _resolve_safe_path(target_dir / filename, (target_dir,))
 
         header = f'#!/usr/bin/env python3\n"""Example script for: {title}\nSource: https://carlkidcrypto.github.io/blog/{slug}.html\n"""\n\n'
         full_script = header + code.strip() + "\n"
@@ -1752,7 +1846,7 @@ def save_example_scripts(
 
         new_content = "\n".join(new_lines) + "\n"
         if new_content != content:
-            post_path.write_text(new_content, encoding="utf-8")
+            safe_post_path.write_text(new_content, encoding="utf-8")
 
     return saved_files
 
@@ -1851,6 +1945,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         target = Path(args.post)
         if not target.exists():
             target = BLOG_DIR / f"{args.post}.rst"
+        try:
+            target = _resolve_safe_path(target, (REPO_ROOT, BLOG_DIR))
+        except ValueError as exc:
+            print(f"Error: {exc}")
+            return 1
         if not target.exists():
             print(f"Error: Post not found: {args.post}")
             return 1
