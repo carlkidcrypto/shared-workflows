@@ -1,0 +1,92 @@
+---
+name: Reusable Node.js Tests
+
+on:
+  workflow_call:
+    inputs:
+      node-version:
+        description: Optional explicit Node.js version (overrides node-version-file when set)
+        required: false
+        type: string
+        default: ''
+      node-version-file:
+        description: File used to resolve Node.js version when node-version is empty
+        required: false
+        type: string
+        default: 'package.json'
+      install-cmd:
+        description: Command to install Node dependencies
+        required: false
+        type: string
+        default: 'npm ci'
+      setup-cmd:
+        description: Optional bash setup command run after installing dependencies
+        required: false
+        type: string
+        default: ''
+      test-cmd:
+        description: Command to run formatting, lint, typecheck, tests, and build
+        required: false
+        type: string
+        default: 'npm test'
+      run-verify-syntax:
+        description: Whether to run reusable_verify_syntax before running Node.js tests
+        required: false
+        type: boolean
+        default: true
+      timeout-minutes:
+        description: Job timeout in minutes
+        required: false
+        type: number
+        default: 15
+
+permissions:
+  contents: read
+
+jobs:
+  verify-syntax:
+    if: ${{ inputs.run-verify-syntax }}
+    permissions:
+      contents: read
+    uses: carlkidcrypto/shared-workflows/.github/workflows/reusable_verify_syntax.yml@88de7dd78ef1a992d2509818afcf0c76a2c631eb
+
+  test:
+    needs: verify-syntax
+    if: ${{ always() && (needs.verify-syntax.result == 'success' || needs.verify-syntax.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce  # v7.2.0
+        with:
+          node-version: ${{ inputs.node-version }}
+          node-version-file: ${{ inputs.node-version == '' && inputs.node-version-file || '' }}
+          cache: npm
+
+      - name: Install dependencies
+        shell: bash
+        env:
+          INSTALL_CMD: ${{ inputs.install-cmd }}
+        run: |
+          set -euo pipefail
+          eval "${INSTALL_CMD}"
+
+      - name: Run optional setup command
+        if: ${{ inputs.setup-cmd != '' }}
+        shell: bash
+        env:
+          SETUP_CMD: ${{ inputs.setup-cmd }}
+        run: |
+          set -euo pipefail
+          eval "${SETUP_CMD}"
+
+      - name: Run Node.js test and build checks
+        shell: bash
+        env:
+          TEST_CMD: ${{ inputs.test-cmd }}
+        run: |
+          set -euo pipefail
+          eval "${TEST_CMD}"
