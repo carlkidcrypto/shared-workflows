@@ -90,7 +90,7 @@ def validate_dependabot_yaml(
         errors.append("Missing 'version: 2' header in dependabot.yml")
 
     pairs = re.findall(
-        r'package-ecosystem:\s*["\']?([a-z\-]+)["\']?\s*\n\s*directory:\s*["\']?(/[^"\'\n]*)["\']?',
+        r'package-ecosystem:[ \t]*["\']?([a-z\-]+)["\']?[ \t]*\r?\n[ \t]*directory:[ \t]*["\']?(/[^"\'\r\n]*)["\']?',
         text,
     )
     configured = set(pairs)

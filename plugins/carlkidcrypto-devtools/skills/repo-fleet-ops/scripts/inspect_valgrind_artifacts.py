@@ -27,6 +27,17 @@ LEAK_SUMMARY_RE = re.compile(
     r"(definitely lost|indirectly lost|possibly lost|still reachable|suppressed):\s*([0-9,]+)\s+bytes",
     re.IGNORECASE,
 )
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+_REPO_SLUG_RE = re.compile(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+")
+_RUN_ID_RE = re.compile(r"\d+")
+_PATTERN_RE = re.compile(r"[A-Za-z0-9._*?/-]+")
+
+
+def _validate_safe_arg(value: str, label: str) -> str:
+    """Validate a subprocess argument against empty or control-character values."""
+    if not isinstance(value, str) or not value or _CONTROL_CHARS_RE.search(value):
+        raise ValueError(f"Unsafe {label}: {value!r}")
+    return value
 
 
 def parse_valgrind_log(
@@ -122,8 +133,16 @@ def main(argv: list[str] | None = None) -> int:
     target_files: list[Path] = list(args.files)
     try:
         if args.run_id:
+            if not _RUN_ID_RE.fullmatch(args.run_id):
+                raise ValueError(f"Invalid GitHub Actions run ID: {args.run_id!r}")
+            if not _REPO_SLUG_RE.fullmatch(args.repo):
+                raise ValueError(f"Invalid repository slug: {args.repo!r}")
+            if args.pattern.startswith("-") or not _PATTERN_RE.fullmatch(args.pattern):
+                raise ValueError(f"Invalid artifact pattern: {args.pattern!r}")
             tmp_dir = Path(tempfile.mkdtemp(prefix="valgrind-inspect-"))
-            gh_bin = shutil.which("gh") or "/opt/homebrew/bin/gh"
+            gh_bin = _validate_safe_arg(
+                shutil.which("gh") or "/opt/homebrew/bin/gh", "gh executable"
+            )
             subprocess.run(
                 [
                     gh_bin,
@@ -135,9 +154,10 @@ def main(argv: list[str] | None = None) -> int:
                     "--pattern",
                     args.pattern,
                     "--dir",
-                    str(tmp_dir),
+                    _validate_safe_arg(str(tmp_dir), "temp directory"),
                 ],
                 check=True,
+                shell=False,
             )
             target_files.extend(sorted(tmp_dir.rglob("*.out")))
 
@@ -155,10 +175,17 @@ def main(argv: list[str] | None = None) -> int:
             parsed = parse_valgrind_log(text)
             parsed["file"] = path.name
             if args.check_script and args.check_script.is_file():
+                check_script = _validate_safe_arg(
+                    str(args.check_script.resolve()), "check script path"
+                )
+                resolved_path = _validate_safe_arg(
+                    str(path.resolve()), "valgrind log path"
+                )
                 proc = subprocess.run(
-                    [sys.executable, str(args.check_script), str(path)],
+                    [sys.executable, check_script, resolved_path],
                     text=True,
                     capture_output=True,
+                    shell=False,
                 )
                 parsed["check_exit_code"] = proc.returncode
                 parsed["check_output"] = (proc.stdout or proc.stderr or "").strip()

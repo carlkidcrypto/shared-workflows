@@ -59,9 +59,27 @@ def find_gh() -> str:
     raise FileNotFoundError("GitHub CLI (`gh`) not found in PATH or standard locations")
 
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+_UNSAFE_FLAGS = frozenset({"--upload-pack", "--receive-pack", "--exec"})
+
+
+def _validate_cmd_arg(arg: str) -> str:
+    """Validate a subprocess argument against control characters and unsafe flags."""
+    if not isinstance(arg, str) or _CONTROL_CHARS_RE.search(arg):
+        raise ValueError(f"Unsafe subprocess argument: {arg!r}")
+    if arg.split("=", 1)[0] in _UNSAFE_FLAGS:
+        raise ValueError(f"Disallowed subprocess flag: {arg!r}")
+    return arg
+
+
 def run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:
     """Run a `gh` subcommand and return the completed process."""
-    return subprocess.run([gh_bin, *args], text=True, capture_output=True)
+    if not isinstance(gh_bin, str) or not gh_bin or _CONTROL_CHARS_RE.search(gh_bin):
+        raise ValueError(f"Invalid gh executable path: {gh_bin!r}")
+    safe_args = [_validate_cmd_arg(arg) for arg in args]
+    return subprocess.run(
+        [gh_bin, *safe_args], text=True, capture_output=True, shell=False
+    )
 
 
 def resolve_repos(owner: str, repos: Optional[List[str]]) -> List[str]:

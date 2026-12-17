@@ -13,6 +13,7 @@ Supports:
 import argparse
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -72,9 +73,25 @@ def find_git() -> str:
     return find_tool("git")
 
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+_UNSAFE_FLAGS = frozenset({"--upload-pack", "--receive-pack", "--exec"})
+
+
+def _validate_cmd_arg(arg: str) -> str:
+    """Validate a subprocess argument against control characters and unsafe flags."""
+    if not isinstance(arg, str) or _CONTROL_CHARS_RE.search(arg):
+        raise ValueError(f"Unsafe subprocess argument: {arg!r}")
+    if arg.split("=", 1)[0] in _UNSAFE_FLAGS:
+        raise ValueError(f"Disallowed subprocess flag: {arg!r}")
+    return arg
+
+
 def run_cmd(cmd: List[str]) -> subprocess.CompletedProcess[str]:
     """Run a command and return the completed process."""
-    return subprocess.run(cmd, text=True, capture_output=True)
+    if not cmd or not isinstance(cmd[0], str) or not cmd[0]:
+        raise ValueError("Command executable must be a non-empty string")
+    safe_cmd = [_validate_cmd_arg(part) for part in cmd]
+    return subprocess.run(safe_cmd, text=True, capture_output=True, shell=False)
 
 
 def run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:

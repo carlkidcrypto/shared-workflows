@@ -10,6 +10,7 @@ Checks that:
 """
 
 import argparse
+import ipaddress
 import json
 import re
 import shutil
@@ -17,6 +18,7 @@ import ssl
 import subprocess
 import sys
 import urllib.error
+import urllib.parse
 import urllib.request
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -102,8 +104,45 @@ def _evaluate_response(url: str, status: int, ctype: str, body: str) -> Dict[str
     }
 
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+
+
+def _validate_public_https_url(url: str) -> str:
+    """Validate that *url* uses https:// and targets a non-empty public hostname."""
+    if not isinstance(url, str) or not url or _CONTROL_CHARS_RE.search(url):
+        raise ValueError(f"Unsafe URL: {url!r}")
+    parsed = urllib.parse.urlparse(url)
+    if parsed.scheme != "https" or not parsed.netloc or not parsed.hostname:
+        raise ValueError(f"URL must use https:// with a valid hostname: {url!r}")
+    hostname = parsed.hostname.lower().rstrip(".")
+    if (
+        not hostname
+        or hostname == "localhost"
+        or hostname.endswith((".localhost", ".local", ".internal"))
+    ):
+        raise ValueError(f"Refusing non-public hostname in URL: {url!r}")
+    try:
+        ip_obj = ipaddress.ip_address(hostname)
+    except ValueError:
+        return url
+    if (
+        not ip_obj.is_global
+        or ip_obj.is_private
+        or ip_obj.is_loopback
+        or ip_obj.is_link_local
+        or ip_obj.is_multicast
+        or ip_obj.is_reserved
+    ):
+        raise ValueError(f"Refusing non-public IP address in URL: {url!r}")
+    return url
+
+
 def _check_url_via_curl(url: str, timeout: int) -> Dict[str, Any]:
     """Fallback HTTP probe using `curl` (avoids macOS Framework Python SSL issues)."""
+    safe_url = _validate_public_https_url(url)
+    safe_timeout = int(timeout)
+    if safe_timeout <= 0:
+        raise ValueError(f"Timeout must be positive: {timeout!r}")
     curl_bin = shutil.which("curl")
     if not curl_bin:
         return {
@@ -119,15 +158,17 @@ def _check_url_via_curl(url: str, timeout: int) -> Dict[str, Any]:
             curl_bin,
             "-sSL",
             "--max-time",
-            str(timeout),
+            str(safe_timeout),
             "-A",
             "carlkidcrypto-repo-fleet-ops/1.0",
             "-w",
             f"\n{sentinel}%{{http_code}}|%{{content_type}}",
-            url,
+            "--",
+            safe_url,
         ],
         capture_output=True,
         text=True,
+        shell=False,
     )
     if res.returncode != 0:
         return {
@@ -148,8 +189,12 @@ def _check_url_via_curl(url: str, timeout: int) -> Dict[str, Any]:
 
 def check_url(url: str, timeout: int) -> Dict[str, Any]:
     """Verify a badge/image URL returns HTTP 200 without error SVG markers."""
+    try:
+        safe_url = _validate_public_https_url(url)
+    except ValueError as exc:
+        return {"url": url, "status": 0, "ok": False, "title": "", "error": str(exc)}
     req = urllib.request.Request(
-        url,
+        safe_url,
         headers={"User-Agent": "carlkidcrypto-repo-fleet-ops/1.0"},
     )
     try:

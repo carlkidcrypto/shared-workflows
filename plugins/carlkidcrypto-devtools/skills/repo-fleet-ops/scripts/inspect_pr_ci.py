@@ -15,12 +15,27 @@ _RUN_ID_RE = re.compile(r"/actions/runs/(\d+)")
 _JOB_ID_RE = re.compile(r"/job/(\d+)")
 
 
+_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+_UNSAFE_FLAGS = frozenset({"--upload-pack", "--receive-pack", "--exec"})
+
+
+def _validate_cmd_arg(arg: str) -> str:
+    """Validate a subprocess argument against control characters and unsafe flags."""
+    if not isinstance(arg, str) or _CONTROL_CHARS_RE.search(arg):
+        raise ValueError(f"Unsafe subprocess argument: {arg!r}")
+    if arg.split("=", 1)[0] in _UNSAFE_FLAGS:
+        raise ValueError(f"Disallowed subprocess flag: {arg!r}")
+    return arg
+
+
 def _run_gh(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
+    safe_args = [_validate_cmd_arg(arg) for arg in args]
     return subprocess.run(
-        ["gh", *args],
+        ["gh", *safe_args],
         text=True,
         capture_output=True,
         check=check,
+        shell=False,
     )
 
 
