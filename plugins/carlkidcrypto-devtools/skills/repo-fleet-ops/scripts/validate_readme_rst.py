@@ -272,6 +272,29 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
     return parser.parse_args(argv)
 
 
+def check_no_dotgithub_readme(readme_path: Path) -> Dict[str, Any]:
+    """Fail if `.github/README.*` exists alongside *readme_path* (GitHub precedence shadowing).
+
+    GitHub renders `.github/README.*` ahead of the repository root `README.rst` / `README.md`,
+    hijacking the repository landing page. Documentation under `.github/` should be named
+    `.github/AI_TOOLING.md` (or another non-README filename).
+    """
+    dotgithub_dir = readme_path.resolve().parent / ".github"
+    shadowing: List[str] = []
+    if dotgithub_dir.is_dir():
+        for entry in sorted(dotgithub_dir.iterdir()):
+            if entry.is_file() and entry.stem.lower() == "readme":
+                shadowing.append(f".github/{entry.name}")
+    ok = len(shadowing) == 0
+    error = (
+        f"GitHub renders {', '.join(shadowing)} ahead of root {readme_path.name}; "
+        "rename to .github/AI_TOOLING.md so the root README displays on GitHub."
+        if shadowing
+        else ""
+    )
+    return {"ok": ok, "shadowing_files": shadowing, "error": error}
+
+
 def main(argv: Optional[List[str]] = None) -> int:
     """CLI entrypoint."""
     args = parse_args(argv)
@@ -298,15 +321,20 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not args.skip_rst:
         rst_result = run_rst2html_strict(readme_path, halt_level=args.halt_level)
 
+    shadow_result = check_no_dotgithub_readme(readme_path)
+
     url_results = []
     if not args.skip_urls:
         for url in extract_image_urls(readme_path):
             url_results.append(check_url(url, args.timeout))
 
-    all_ok = rst_result["ok"] and all(r["ok"] for r in url_results)
+    all_ok = (
+        rst_result["ok"] and shadow_result["ok"] and all(r["ok"] for r in url_results)
+    )
     payload = {
         "readme": str(readme_path),
         "rst2html": rst_result,
+        "dotgithub_readme_shadow": shadow_result,
         "urls": url_results,
         "ok": all_ok,
     }
@@ -322,6 +350,8 @@ def main(argv: Optional[List[str]] = None) -> int:
         print(f"rst2html (halt={args.halt_level}, {readme_path.name}): {rst_label}")
         if not rst_result["ok"] and rst_result.get("stderr"):
             print(f"  {rst_result['stderr']}")
+        if not shadow_result["ok"]:
+            print(f"dotgithub_readme_shadow: FAIL\n  {shadow_result['error']}")
         print(f"Badge/image URLs checked: {len(url_results)}")
         for r in url_results:
             if not r["ok"]:
