@@ -88,3 +88,33 @@ def test_main_probe_url_mode(capsys: pytest.CaptureFixture[str]):
         rc = mod.main(["--probe-url", "https://img.shields.io/npm/v/foo"])
     assert rc == 0
     assert "npm: v1.0.0" in capsys.readouterr().out
+
+
+def test_check_no_dotgithub_readme_passes_without_shadowing(tmp_path: Path):
+    readme = tmp_path / "README.rst"
+    readme.write_text("Title\n=====\n", encoding="utf-8")
+    dotgithub = tmp_path / ".github"
+    dotgithub.mkdir()
+    (dotgithub / "AI_TOOLING.md").write_text("# Tooling\n", encoding="utf-8")
+    res = mod.check_no_dotgithub_readme(readme)
+    assert res["ok"] is True
+    assert res["shadowing_files"] == []
+
+
+def test_check_no_dotgithub_readme_fails_when_shadowing_present(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+):
+    readme = tmp_path / "README.rst"
+    readme.write_text("Title\n=====\n", encoding="utf-8")
+    dotgithub = tmp_path / ".github"
+    dotgithub.mkdir()
+    (dotgithub / "README.md").write_text("# Shadow\n", encoding="utf-8")
+
+    res = mod.check_no_dotgithub_readme(readme)
+    assert res["ok"] is False
+    assert res["shadowing_files"] == [".github/README.md"]
+    assert "AI_TOOLING.md" in res["error"]
+
+    rc = mod.main([str(readme), "--skip-rst", "--skip-urls"])
+    assert rc == 1
+    assert "dotgithub_readme_shadow: FAIL" in capsys.readouterr().out

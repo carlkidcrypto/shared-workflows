@@ -98,6 +98,7 @@ python3 scripts/validate_readme_rst.py --probe-url https://img.shields.io/npm/v/
 ```
 
 - Runs `rst2html --strict` (or `--halt-level 2`) on `README.rst` to catch reStructuredText syntax/link errors.
+- Verifies no `.github/README.*` file exists alongside the root `README.rst` (GitHub renders `.github/README.*` ahead of the root README; name `.github/` docs `.github/AI_TOOLING.md` instead).
 - Fetches every `.. image::`, `.. figure::`, and `.. |Sub| image::` substitution URL and verifies HTTP `200` with no `not found`, `missing`, or `invalid` SVG error text (automatically falling back to `curl` on macOS SSL errors).
 
 ### 5. Audit & Backfill GitHub Release Notes

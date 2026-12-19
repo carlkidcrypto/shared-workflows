@@ -18,6 +18,7 @@ This guide covers `README.rst` badge and syntax conventions, public-repository P
   4. **Meta / License Row**: Python/Node versions and License.
 - **Multi-Language Install & Quick-Start Standard**: Repositories publishing 4-language SWIG bindings (`purpleair_api`, `purpleair_data_logger`, `ezsnmp_data_logger`) must include copy-pasteable install commands (`pip`, `npm`, `dotnet add package`, `go get`) and minimal quick-start snippets for all 4 languages in `README.rst`.
 - **AI Disclaimer Footer Placement**: Keep any AI-generated disclaimer footer at the very bottom of `README.rst` (never above feature sections such as Matter, Tests, or Documentation).
+- **Never Create `.github/README.md` or `.github/README.rst` (GitHub Precedence Shadowing)**: GitHub renders `.github/README.*` ahead of the repository root `README.rst` / `README.md`, hijacking the repository landing page. Name `.github/` documentation files `.github/AI_TOOLING.md` (or another non-`README` filename) and update links in `HOWTOAI.rst` and `.github/copilot-instructions.md` accordingly.
 - **README TLDR vs. Sphinx Documentation Scope**: Keep repository and subdirectory `README.rst` files focused on a concise TLDR and pointers to where readers can find more information. Place detailed CLI flags, environment variables (e.g., `EZSNMP_PERF_REPEATS`), log summarization workflows (`summarize_logs.py`), and CI PR comment reporting details in Sphinx docs (e.g., `sphinx_docs_build/source/development.rst`) rather than bloating `README.rst`.
 
 ---
