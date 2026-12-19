@@ -142,3 +142,60 @@ def test_verify_ezsnmp_core_checks_sessionbase_on_submodule(tmp_path: Path) -> N
 
     with patch.object(vwi.importlib, "import_module", side_effect=_fake_import):
         vwi._verify_ezsnmp_core(fake_ezsnmp, None)
+
+
+def test_verify_data_logger_sinks_passes_json_text_and_file_paths() -> None:
+    import json
+
+    validated_json: list[dict] = []
+    validated_files: list[Path] = []
+    parsed_json: list[dict] = []
+    parsed_files: list[Path] = []
+    logger_inputs: list[object] = []
+
+    class _FakeLogger:
+        def __init__(self, cfg: object) -> None:
+            logger_inputs.append(cfg)
+
+    def _validate_config(text: str) -> SimpleNamespace:
+        validated_json.append(json.loads(text))
+        return SimpleNamespace(valid=True)
+
+    def _validate_config_file(path: str) -> SimpleNamespace:
+        p = Path(path)
+        assert p.is_file()
+        validated_files.append(p)
+        return SimpleNamespace(valid=True)
+
+    def _parse_config(text: str) -> dict:
+        data = json.loads(text)
+        parsed_json.append(data)
+        return data
+
+    def _parse_config_file(path: str) -> dict:
+        p = Path(path)
+        assert p.is_file()
+        parsed_files.append(p)
+        return json.loads(p.read_text(encoding="utf-8"))
+
+    fake_mod = SimpleNamespace(
+        generate_template_config_json=lambda: json.dumps({"duts": [], "sinks": []}),
+        validate_config=_validate_config,
+        validate_config_file=_validate_config_file,
+        parse_config=_parse_config,
+        parse_config_file=_parse_config_file,
+        DataLogger=_FakeLogger,
+    )
+
+    vwi._verify_data_logger_sinks(fake_mod)
+
+    assert len(validated_json) == 3
+    assert len(validated_files) == 3
+    assert len(parsed_json) == 3
+    assert len(parsed_files) == 3
+    assert len(logger_inputs) == 3
+    sink_types = [cfg["sinks"][0]["type"] for cfg in validated_json]
+    assert sink_types == ["sqlite3", "csv", "jsonl"]
+    assert "path" in validated_json[0]["sinks"][0]
+    assert "dir" in validated_json[1]["sinks"][0]
+    assert "dir" in validated_json[2]["sinks"][0]
