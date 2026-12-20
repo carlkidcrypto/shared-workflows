@@ -107,11 +107,12 @@ Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight
 
 - **Same-Day `.1` Suffix**: Use `YYYY.M.D.1` (e.g. `2026.11.19.1`) for same-day hotfixes.
 - **Versioned Docs Pruning**: Wire `carlkidcrypto/shared-workflows/actions/update-versioned-docs@<40-char-sha>` in Sphinx release workflows to normalize `html_V*` -> `html_v*`, prune superseded prerelease dirs (`html_v*a*`, `b*`, `rc*`) on stable releases, and refresh `VERSION_LIST_START`/`END`.
-- **Deterministic Release Notes Backfill (HTTP 429 Fallback)**: Run `git fetch origin --tags` inside the target repo checkout, then:
+- **Deterministic Release Notes Backfill (HTTP 429 Fallback & Multi-Language Packages)**: Run `git fetch origin --tags` inside the target repo checkout (or a detached worktree checked out at the release tag so manifests match the tagged release), then:
   ```bash
   python3 <workspace_root>/shared-workflows/scripts/generate_release_notes.py \
-    --repo carlkidcrypto/<repo> --tag <tag> --package <pkg> --publish
+    --repo carlkidcrypto/<repo> --tag <tag> --publish
   ```
+  - For **multi-language repositories** (e.g., `purpleair_api` targeting Python/PyPI, JavaScript/npm, C#/NuGet, and Go), `--ecosystem auto` (or `--ecosystem multi`) automatically detects `python/pyproject.toml`, `javascript/package.json`, `csharp/*.csproj`, and `go/go.mod`, renders per-language `Install / Upgrade` blocks and registry links, and maps PEP 440 prereleases (`aN`/`bN`/`rcN`) to SemVer 2.0.0 (`-alpha.N`/`-beta.N`/`-rc.N`) for npm, NuGet, and Go.
 
 ---
 

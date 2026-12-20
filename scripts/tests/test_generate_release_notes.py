@@ -224,6 +224,66 @@ class TestGenerateReleaseNotes(unittest.TestCase):
                 "invalid", "owner/repo", "v1.0.0", "pkg", "1.0.0"
             )
 
+    def test_detect_and_render_multilang_ecosystem(self) -> None:
+        self.assertEqual(gen_mod._to_semver("2026.12.19"), "2026.12.19")
+        self.assertEqual(gen_mod._to_semver("2026.12.19a0"), "2026.12.19-alpha.0")
+        self.assertEqual(gen_mod._to_semver("2026.12.19b1"), "2026.12.19-beta.1")
+        self.assertEqual(gen_mod._to_semver("2026.12.19rc2"), "2026.12.19-rc.2")
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "python").mkdir()
+            (root / "python" / "pyproject.toml").write_text(
+                '[project]\nname = "purpleair_api"\n', encoding="utf-8"
+            )
+            (root / "javascript").mkdir()
+            (root / "javascript" / "package.json").write_text(
+                '{"name": "purpleair-api"}', encoding="utf-8"
+            )
+            (root / "csharp").mkdir()
+            (root / "csharp" / "PurpleAirAPI.csproj").write_text(
+                "<Project><PropertyGroup><AssemblyName>PurpleAirAPI</AssemblyName></PropertyGroup></Project>",
+                encoding="utf-8",
+            )
+            (root / "go").mkdir()
+            (root / "go" / "go.mod").write_text(
+                "module github.com/carlkidcrypto/purpleair_api/go\n\ngo 1.21\n",
+                encoding="utf-8",
+            )
+
+            self.assertEqual(gen_mod.detect_ecosystem(root), "multi")
+            release: dict[str, Any] = {
+                "tag_name": "v2026.12.19b0",
+                "prerelease": True,
+                "body": "",
+            }
+            git_commits: dict[str, dict[str, Any]] = {
+                "abcdef1234567": {
+                    "title": "feat(api): add Groups parity (#606)",
+                    "files": ["swig/src/PurpleAirReadAPI.cpp"],
+                },
+            }
+            notes = gen_mod.build_release_notes(
+                release,
+                "v2026.11.26",
+                git_commits,
+                repo="carlkidcrypto/purpleair_api",
+                repo_root=root,
+            )
+            self.assertIn("### Python (PyPI)", notes)
+            self.assertIn("pip install purpleair_api==2026.12.19b0", notes)
+            self.assertIn("### JavaScript / Node.js (npm)", notes)
+            self.assertIn("npm install purpleair-api@2026.12.19-beta.0", notes)
+            self.assertIn("### C# / .NET (NuGet)", notes)
+            self.assertIn(
+                "dotnet add package PurpleAirAPI --version 2026.12.19-beta.0", notes
+            )
+            self.assertIn("### Go", notes)
+            self.assertIn(
+                "go get github.com/carlkidcrypto/purpleair_api/go@v2026.12.19-beta.0",
+                notes,
+            )
+
 
 if __name__ == "__main__":
     unittest.main()

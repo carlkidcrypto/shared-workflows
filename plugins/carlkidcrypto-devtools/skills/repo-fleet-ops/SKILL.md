@@ -110,7 +110,7 @@ python3 scripts/audit_release_notes.py --repo os-specific-runner --tag v2.2.0 --
 
 - Audits releases via `gh api .../releases` for missing `auto_release_notes` sections (`Compared to:` / `**Full Changelog**:`, `## ` headers, or `(pypi.org/redacted)` links).
 - Runs in dry-run mode by default; pass `--apply` to backfill missing notes via `gh release edit`.
-- **Prefer Per-Repo Deterministic Generator**: For repositories that ship `.github/scripts/generate_release_notes.py` (`ezsnmp`, `ezsnmp_data_logger`, `purpleair_api`, `purpleair_data_logger`, `os-specific-runner`), always generate and publish release notes using `python3 .github/scripts/generate_release_notes.py --tag <tag> --publish` (or `--backfill --publish`) from a detached worktree on `origin/main` rather than hand-authoring release bodies, then verify conformance with `audit_release_notes.py --repo <repo>`.
+- **Prefer Canonical Deterministic Generator (Multi-Language Aware)**: Run `python3 <workspace_root>/shared-workflows/scripts/generate_release_notes.py --repo carlkidcrypto/<repo> --tag <tag> --publish` from a detached worktree checked out at `<tag>` (or `origin/main`) rather than hand-authoring release bodies, then verify conformance with `audit_release_notes.py --repo <repo>`. For multi-language repositories (`purpleair_api` with `python/`, `javascript/`, `csharp/`, `go/`), `--ecosystem auto` automatically emits PyPI, npm, NuGet, and Go install blocks with PEP 440 -> SemVer prerelease conversion. (Always run from the target repo's own worktree directory — never from another repo's cwd — so `git log` and manifest detection reflect the target repository.)
 
 ### 6. Close `gh-aw` Copilot HTTP 429 Rate-Limit Issues
 
@@ -120,7 +120,7 @@ python3 scripts/close_aw_rate_limit_issues.py --repo ezsnmp --verify-logs
 python3 scripts/close_aw_rate_limit_issues.py --verify-logs --apply
 ```
 
-- Scans open issues across `--repo` (or all `DEFAULT_REPOS` when `--repo` is omitted) for genuine `gh-aw` Copilot HTTP 429 rate-limit / credit-exhaustion failure issues (`app/github-actions` / `github-actions[bot]` or `agentic-workflows` label, title `hit engine rate limit (HTTP 429)` or body `engine_rate_limit_429` + `engine: copilot` + `gh-aw-failure-issue: true`), explicitly excluding `[aw] Detection Runs`, `[aw] No-Op Runs`, and `activation failed`.
+- Scans open issues across `--repo` (or all `DEFAULT_REPOS` when `--repo` is omitted) for genuine `gh-aw` Copilot HTTP 429 rate-limit / credit-exhaustion failure issues (`app/github-actions` / `github-actions[bot]` or `agentic-workflows` label; title `hit engine rate limit (HTTP 429)`, or `had a request rejected` with `Engine HTTP error codes: 429` / `failure_cause: request_rejection` — including issues prefixed with `<!-- gh-aw-threat-engine-error -->` when the underlying failure is HTTP 429, like `ezsnmp#1729` — or body `engine_rate_limit_429` + `engine: copilot` + `gh-aw-failure-issue: true`), explicitly excluding `[aw] Detection Runs`, `[aw] No-Op Runs`, and `activation failed`.
 - Runs in dry-run mode by default; pass `--apply` to post the explanatory comment and close each matched issue as `"not planned"`.
 - Pass `--verify-logs` to extract the Actions `run_id` from each issue body and verify `gh run view <id> --log-failed` contains `ai_credits_rate_limit_error`, `errorCodes=[429]`, or `errorTypes=["rate_limit"]` before closing.
 

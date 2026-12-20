@@ -37,6 +37,9 @@ EXCLUDED_TITLE_MARKERS = (
     "activation failed",
 )
 RUN_ID_RE = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/actions/runs/(\d+)")
+ENGINE_HTTP_429_RE = re.compile(
+    r"engine http error codes:[ \t]*[^\r\n]*\b429\b", re.IGNORECASE
+)
 LOG_429_MARKERS = (
     "ai_credits_rate_limit_error",
     "errorcodes=[429]",
@@ -124,9 +127,13 @@ def is_copilot_429_issue(issue: Dict[str, Any]) -> bool:
     ):
         return True
     # Newer gh-aw failure format: "[aw] <Workflow>: had a request rejected"
+    # (often paired with "<!-- gh-aw-threat-engine-error -->" and
+    # "Failure classification: request_rejection" / "failure_cause: request_rejection")
     # with "Engine HTTP error codes: 429" (Last engine error type: unknown).
-    return "engine http error codes: 429" in lowered_body and (
+    return bool(ENGINE_HTTP_429_RE.search(body)) and (
         "had a request rejected" in title.lower()
+        or "failure_cause: request_rejection" in lowered_body
+        or "failure classification: request_rejection" in lowered_body
         or "gh-aw-failure-issue: true" in lowered_body
         or "gh-aw-workflow-id:" in lowered_body
     )
@@ -141,9 +148,10 @@ def extract_run_id(body: str) -> Optional[str]:
 def has_structured_429_metadata(body: str) -> bool:
     """Return True if the gh-aw issue body carries verified HTTP 429 runtime evidence."""
     lowered = (body or "").lower()
-    return "engine http error codes: 429" in lowered and (
+    return bool(ENGINE_HTTP_429_RE.search(body or "")) and (
         "gh-aw-failure-issue: true" in lowered
         or "gh-aw-workflow-id:" in lowered
+        or "failure_cause: request_rejection" in lowered
         or "engine_rate_limit_429" in lowered
     )
 
