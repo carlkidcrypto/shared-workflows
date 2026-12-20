@@ -350,3 +350,24 @@ class TestDryRunAndApplyCLI:
         assert [r["action"] for r in payload] == ["closed", "skipped-unverified"]
         assert payload[0]["verification_source"] == "issue-metadata"
         assert payload[1]["verification_source"] == ""
+
+
+def test_matches_threat_engine_error_request_rejection_429():
+    issue = {
+        "number": 1729,
+        "title": "[aw] Auto Update Release Notes: had a request rejected",
+        "author": {"login": "app/github-actions"},
+        "labels": [{"name": "agentic-workflows"}],
+        "body": (
+            "> [!WARNING]\n> **Threat detection engine error**\n"
+            "<!-- gh-aw-threat-engine-error -->\n"
+            "Failure classification: request_rejection\n"
+            "Engine HTTP error codes: 429\n"
+            "Last engine error type: unknown\n"
+            "https://github.com/carlkidcrypto/ezsnmp/actions/runs/50581862811\n"
+            "<!-- gh-aw-failure-issue: true, workflow_id: auto_release_notes, "
+            "failure_cause: request_rejection -->"
+        ),
+    }
+    assert mod.is_copilot_429_issue(issue) is True
+    assert mod.has_structured_429_metadata(issue["body"]) is True

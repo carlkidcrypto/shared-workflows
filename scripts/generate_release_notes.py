@@ -127,13 +127,13 @@ def clean_title(title: str) -> str:
     """Clean PR and commit titles, removing PR numbers and release noise."""
     t = title.strip()
     t = re.sub(
-        r"\s+by\s+@[\w-]+(?:\s+in\s+https://github\.com/[^\s]+)?",
+        r"[ \t]+by[ \t]+@[\w-]+(?:[ \t]+in[ \t]+https://github\.com/\S+)?",
         "",
         t,
         flags=re.IGNORECASE,
     )
-    t = re.sub(r"\s*\(\s*#\d+\s*\)\s*$", "", t)
-    t = re.sub(r"\s+#\d+\b", "", t)
+    t = re.sub(r"[ \t]*\([ \t]*#\d+[ \t]*\)[ \t]*$", "", t)
+    t = re.sub(r"[ \t]+#\d+\b", "", t)
     t = re.sub(
         r"^[\U00010000-\U0010ffff\u2600-\u27bf\u2b50\ufe0f\s]+",
         "",
@@ -391,7 +391,10 @@ def categorize_item(
 
 def parse_semver(tag: str) -> tuple[int, int, int, int, str] | None:
     """Parse a version tag into (major, minor, patch, is_stable, prerelease_suffix)."""
-    m = re.match(r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[.-]?([a-zA-Z0-9.-]+))?$", tag)
+    m = re.match(
+        r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[.-]?([a-zA-Z0-9][a-zA-Z0-9._-]*))?$",
+        tag,
+    )
     if not m:
         return None
     major = int(m.group(1))
@@ -517,7 +520,7 @@ def parse_existing_prs(
     for line in raw_body.splitlines():
         line = line.strip()
         m = re.match(
-            r"^\*\s*(?:[^\w\s\[\(]+\s*)?(.*?)\s+by\s+@.*?in\s+https://github\.com/[^/]+/[^/]+/pull/(\d+)",
+            r"^\*[ \t]*(?:[^\w\s\[\(]+[ \t]*)?([^\r\n]+?)[ \t]+by[ \t]+@\S+[ \t]+in[ \t]+https://github\.com/[^/\s]+/[^/\s]+/pull/(\d+)",
             line,
         )
         if m:
