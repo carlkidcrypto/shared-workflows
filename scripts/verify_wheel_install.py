@@ -181,18 +181,46 @@ def _verify_data_logger_sinks(mod: Any) -> None:
                 cfg = json.loads(cfg_raw) if isinstance(cfg_raw, str) else dict(cfg_raw)
             else:
                 cfg = {}
-            out_file = tmp_path / f"test_sink.{ext}"
+            if fmt == "sqlite3":
+                sink: dict[str, Any] = {
+                    "type": "sqlite3",
+                    "enabled": True,
+                    "path": str(tmp_path / f"test_sink.{ext}"),
+                }
+            else:
+                sink_dir = tmp_path / fmt
+                sink_dir.mkdir(parents=True, exist_ok=True)
+                sink = {
+                    "type": fmt,
+                    "enabled": True,
+                    "dir": str(sink_dir),
+                }
+            cfg["sinks"] = [sink]
+            cfg_json = json.dumps(cfg)
             cfg_path = tmp_path / f"config_{fmt}.json"
-            cfg["output_format"] = fmt
-            cfg["output_path"] = str(out_file)
-            cfg_path.write_text(json.dumps(cfg), encoding="utf-8")
+            cfg_path.write_text(cfg_json, encoding="utf-8")
 
             if hasattr(mod, "validate_config"):
-                mod.validate_config(str(cfg_path))
+                report = mod.validate_config(cfg_json)
+                if hasattr(report, "valid") and not report.valid:
+                    raise AssertionError(
+                        f"validate_config failed for {fmt}: {getattr(report, 'errors', report)}"
+                    )
+            if hasattr(mod, "validate_config_file"):
+                file_report = mod.validate_config_file(str(cfg_path))
+                if hasattr(file_report, "valid") and not file_report.valid:
+                    raise AssertionError(
+                        f"validate_config_file failed for {fmt}: {getattr(file_report, 'errors', file_report)}"
+                    )
+            parsed_cfg = None
             if hasattr(mod, "parse_config"):
-                mod.parse_config(str(cfg_path))
+                parsed_cfg = mod.parse_config(cfg_json)
+            if hasattr(mod, "parse_config_file"):
+                mod.parse_config_file(str(cfg_path))
             if hasattr(mod, "DataLogger"):
-                logger = mod.DataLogger(str(cfg_path))
+                logger = mod.DataLogger(
+                    parsed_cfg if parsed_cfg is not None else cfg_json
+                )
                 if logger is None:
                     raise AssertionError(f"DataLogger returned None for {fmt}")
 
