@@ -9,6 +9,18 @@ shared-workflows
    :target: https://github.com/carlkidcrypto/shared-workflows/blob/main/LICENSE
    :alt: License
 
+.. image:: https://sonarcloud.io/api/project_badges/measure?project=carlkidcrypto_shared-workflows&metric=alert_status
+   :target: https://sonarcloud.io/summary/new_code?id=carlkidcrypto_shared-workflows
+   :alt: SonarCloud Quality Gate
+
+.. image:: https://sonarcloud.io/api/project_badges/measure?project=carlkidcrypto_shared-workflows&metric=security_rating
+   :target: https://sonarcloud.io/summary/new_code?id=carlkidcrypto_shared-workflows
+   :alt: SonarCloud Security Rating
+
+.. image:: https://sonarcloud.io/api/project_badges/measure?project=carlkidcrypto_shared-workflows&metric=sqale_rating
+   :target: https://sonarcloud.io/summary/new_code?id=carlkidcrypto_shared-workflows
+   :alt: SonarCloud Maintainability Rating
+
 Central repository for shared GitHub Actions composite actions, reusable
 workflows (``workflow_call``), ``gh-aw`` shared fragments, and portable Agent
 Plugins across ``carlkidcrypto`` repositories.

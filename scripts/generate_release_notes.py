@@ -35,7 +35,7 @@ from typing import Any, Callable
 REPO_ROOT = Path.cwd()
 DEFAULT_REPO = os.environ.get("GITHUB_REPOSITORY", "")
 DEFAULT_PACKAGE = DEFAULT_REPO.split("/")[-1] if DEFAULT_REPO else ""
-SUPPORTED_ECOSYSTEMS = ("auto", "github-action", "npm", "pypi", "none")
+SUPPORTED_ECOSYSTEMS = ("auto", "github-action", "multi", "npm", "pypi", "none")
 
 # Standard theme categories in priority display order
 THEME_CATEGORIES = [
@@ -583,12 +583,139 @@ def synthesize_summary(
     return summary
 
 
+def _to_semver(version: str) -> str:
+    """Convert PEP 440 prerelease versions (aN/bN/rcN) to SemVer 2.0.0."""
+    m = re.match(r"^(\d+(?:\.\d+)*)(a|b|rc)(\d+)$", version)
+    if not m:
+        return version
+    base, pre, num = m.groups()
+    mapping = {"a": "alpha", "b": "beta", "rc": "rc"}
+    return f"{base}-{mapping[pre]}.{num}"
+
+
+def _read_json_name(path: Path) -> str:
+    """Return the 'name' field from a JSON manifest if present."""
+    try:
+        data = json.loads(path.read_text(encoding="utf-8"))
+        name = data.get("name")
+        if isinstance(name, str) and name.strip():
+            return name.strip()
+    except (OSError, ValueError):
+        pass
+    return ""
+
+
+def _read_pyproject_name(path: Path) -> str:
+    """Extract [project] name from a pyproject.toml file without external deps."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        in_project = False
+        for line in text.splitlines():
+            stripped = line.strip()
+            if stripped.startswith("["):
+                in_project = stripped == "[project]"
+                continue
+            if in_project:
+                m = re.match(r'^name\s*=\s*["\']([^"\']+)["\']', stripped)
+                if m:
+                    return m.group(1).strip()
+    except OSError:
+        pass
+    return ""
+
+
+def _read_csproj_package_id(path: Path) -> str:
+    """Extract <PackageId> or <AssemblyName> (fallback: file stem) from a .csproj."""
+    try:
+        text = path.read_text(encoding="utf-8")
+        for tag in ("PackageId", "AssemblyName"):
+            m = re.search(rf"<{tag}>\s*([^<\s]+)\s*</{tag}>", text)
+            if m:
+                return m.group(1).strip()
+    except OSError:
+        pass
+    return path.stem
+
+
+def _read_go_module(path: Path) -> str:
+    """Extract the module path from a go.mod file."""
+    try:
+        for line in path.read_text(encoding="utf-8").splitlines():
+            m = re.match(r"^\s*module\s+(\S+)", line)
+            if m:
+                return m.group(1).strip()
+    except OSError:
+        pass
+    return ""
+
+
+def detect_multilang_targets(
+    repo_root: Path = REPO_ROOT,
+    repo: str = DEFAULT_REPO,
+    package: str = "",
+) -> dict[str, str]:
+    """Detect language distribution manifests in a multi-language repository.
+
+    Returns a mapping of target key (``pypi``, ``npm``, ``nuget``, ``go``) to
+    its resolved package/module identifier. Root ``package.json`` is ignored
+    here so Python repos with root JS dev tooling (e.g. Prettier) stay ``pypi``.
+    """
+    targets: dict[str, str] = {}
+
+    # Python (PyPI)
+    for py_manifest in (
+        repo_root / "python" / "pyproject.toml",
+        repo_root / "pyproject.toml",
+    ):
+        if py_manifest.is_file():
+            targets["pypi"] = (
+                package
+                or _read_pyproject_name(py_manifest)
+                or (repo.split("/")[-1] if repo else DEFAULT_PACKAGE)
+            )
+            break
+    if "pypi" not in targets and (
+        (repo_root / "setup.cfg").is_file() or (repo_root / "setup.py").is_file()
+    ):
+        targets["pypi"] = package or (repo.split("/")[-1] if repo else DEFAULT_PACKAGE)
+
+    # JavaScript / Node.js (npm) — dedicated javascript/ binding directory
+    js_pkg = repo_root / "javascript" / "package.json"
+    if js_pkg.is_file():
+        npm_name = _read_json_name(js_pkg)
+        if npm_name:
+            targets["npm"] = npm_name
+
+    # C# / .NET (NuGet) — top-level *.csproj inside csharp/
+    csharp_dir = repo_root / "csharp"
+    if csharp_dir.is_dir():
+        csprojs = sorted(
+            p for p in csharp_dir.glob("*.csproj") if "test" not in p.stem.lower()
+        )
+        if csprojs:
+            targets["nuget"] = _read_csproj_package_id(csprojs[0])
+
+    # Go module — go/go.mod or root go.mod
+    for go_mod in (repo_root / "go" / "go.mod", repo_root / "go.mod"):
+        if go_mod.is_file():
+            mod_path = _read_go_module(go_mod)
+            if mod_path:
+                targets["go"] = mod_path
+            break
+
+    return targets
+
+
 def detect_ecosystem(repo_root: Path = REPO_ROOT) -> str:
-    """Detect the repository distribution ecosystem from root manifests."""
+    """Detect the repository distribution ecosystem from manifests."""
     if (repo_root / "action.yml").is_file() or (repo_root / "action.yaml").is_file():
         return "github-action"
+    multilang = detect_multilang_targets(repo_root)
+    if len(multilang) >= 2:
+        return "multi"
     if (
         (repo_root / "pyproject.toml").is_file()
+        or (repo_root / "python" / "pyproject.toml").is_file()
         or (repo_root / "setup.cfg").is_file()
         or (repo_root / "setup.py").is_file()
     ):
@@ -610,13 +737,9 @@ def resolve_package_name(
     if ecosystem == "npm":
         pkg_json = repo_root / "package.json"
         if pkg_json.is_file():
-            try:
-                data = json.loads(pkg_json.read_text(encoding="utf-8"))
-                name = data.get("name")
-                if isinstance(name, str) and name.strip():
-                    return name.strip()
-            except (OSError, ValueError):
-                pass
+            name = _read_json_name(pkg_json)
+            if name:
+                return name
     return repo.split("/")[-1] if repo else DEFAULT_PACKAGE
 
 
@@ -702,6 +825,84 @@ def _render_pypi_section(
     ]
 
 
+def _render_multi_section(
+    repo: str,
+    tag: str,
+    package: str,
+    version: str,
+    commit_sha: str = "",
+    repo_root: Path = REPO_ROOT,
+) -> list[str]:
+    """Render the multi-language Install / Upgrade section (PyPI, npm, NuGet, Go)."""
+    if not re.match(r"^\d+(\.\d+)*", version):
+        return []
+    targets = detect_multilang_targets(repo_root=repo_root, repo=repo, package=package)
+    if not targets:
+        return _render_pypi_section(repo, tag, package, version, commit_sha)
+
+    semver = _to_semver(version)
+    go_tag = f"v{semver}"
+    lines: list[str] = ["## Install / Upgrade", ""]
+
+    if "pypi" in targets:
+        py_pkg = targets["pypi"]
+        lines.extend(
+            [
+                "### Python (PyPI)",
+                "",
+                "```bash",
+                f"pip install {py_pkg}=={version}",
+                "```",
+                "",
+                f"Browse on PyPI: https://pypi.org/project/{py_pkg}/{version}/",
+                "",
+            ]
+        )
+    if "npm" in targets:
+        npm_pkg = targets["npm"]
+        lines.extend(
+            [
+                "### JavaScript / Node.js (npm)",
+                "",
+                "```bash",
+                f"npm install {npm_pkg}@{semver}",
+                "```",
+                "",
+                f"Browse on npm: https://www.npmjs.com/package/{npm_pkg}/v/{semver}",
+                "",
+            ]
+        )
+    if "nuget" in targets:
+        nuget_pkg = targets["nuget"]
+        lines.extend(
+            [
+                "### C# / .NET (NuGet)",
+                "",
+                "```bash",
+                f"dotnet add package {nuget_pkg} --version {semver}",
+                "```",
+                "",
+                f"Browse on NuGet: https://www.nuget.org/packages/{nuget_pkg}/{semver}",
+                "",
+            ]
+        )
+    if "go" in targets:
+        go_mod = targets["go"]
+        lines.extend(
+            [
+                "### Go",
+                "",
+                "```bash",
+                f"go get {go_mod}@{go_tag}",
+                "```",
+                "",
+                f"Browse on pkg.go.dev: https://pkg.go.dev/{go_mod}@{go_tag}",
+                "",
+            ]
+        )
+    return lines
+
+
 def _render_none_section(
     repo: str,
     tag: str,
@@ -715,6 +916,7 @@ def _render_none_section(
 
 ECOSYSTEM_RENDERERS: dict[str, Callable[..., list[str]]] = {
     "github-action": _render_github_action_section,
+    "multi": _render_multi_section,
     "npm": _render_npm_section,
     "pypi": _render_pypi_section,
     "none": _render_none_section,
@@ -728,12 +930,22 @@ def render_install_section(
     package: str,
     version: str,
     commit_sha: str = "",
+    repo_root: Path = REPO_ROOT,
 ) -> list[str]:
     """Render the modular install/usage markdown lines for the target ecosystem."""
     renderer = ECOSYSTEM_RENDERERS.get(ecosystem)
     if renderer is None:
         raise ValueError(
             f"Unsupported ecosystem '{ecosystem}'. Expected one of: {', '.join(ECOSYSTEM_RENDERERS)}"
+        )
+    if ecosystem == "multi":
+        return renderer(
+            repo=repo,
+            tag=tag,
+            package=package,
+            version=version,
+            commit_sha=commit_sha,
+            repo_root=repo_root,
         )
     return renderer(
         repo=repo,
@@ -832,6 +1044,7 @@ def build_release_notes(
             package=resolved_package,
             version=version,
             commit_sha=commit_sha,
+            repo_root=repo_root,
         )
     )
 
