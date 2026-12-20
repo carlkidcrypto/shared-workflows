@@ -14,7 +14,7 @@ Project V2 board.
 
 ---
 
-## 1. Prerequisites (`gh` Project Scope)
+## 1. Prerequisites (`gh` Project Scope & WSL2 Login Shell)
 
 GitHub Projects V2 commands require the `project` token scope. If `gh project`
 reports missing scopes, run:
@@ -22,6 +22,18 @@ reports missing scopes, run:
 ```bash
 gh auth refresh -s project
 ```
+
+> [!TIP]
+> **Windows 11 + WSL2 (`Ubuntu-24.04`) Expiring Token Note**: When switching
+> from a non-expiring `gh` token to an expiring token with `project` scope,
+> log out first so `gh` does not leave a stale default keyring entry:
+> ```bash
+> gh auth logout -h github.com -u <user>
+> gh auth login -h github.com -s project
+> ```
+> When invoking `gh` or `sync_release_project.py` from PowerShell via
+> `wsl -d Ubuntu-24.04`, always use a **login shell** (`bash -l` / `bash -lc`)
+> so `gh` loads `~/.config/gh/hosts.yml` cleanly.
 
 *(Labeling still works without `project` scope when `--label-only` is passed.)*
 
@@ -54,9 +66,12 @@ python3 plugins/carlkidcrypto-devtools/skills/release-project-triage/scripts/syn
 - `--repo <repo|owner/repo>`: Target repository.
 - `--from-tag <tag>`: Start tag (defaults to latest published GitHub Release).
 - `--to-tag <tag|ref>`: End tag or ref (defaults to `HEAD`).
+- `--stable-only`: Skip prereleases when auto-resolving `--from-tag` (e.g. compare `v2026.11.28..v2026.12.19` instead of `v2026.12.16b0..v2026.12.19`).
 - `--include-open`: Also include currently open PRs and issues.
 - `--project <number>`: Explicit GitHub Project V2 number (auto-detects the open
-  project matching the repository name when omitted).
+  project matching the repository name when omitted; falls back to GraphQL
+  `viewer.projectsV2` if `gh project list` returns `unknown owner type`).
+- `--allow-closed`: Allow backfilling historical releases into a closed GitHub Project V2.
 - `--label-only` / `--project-only`: Run only one stage.
 - `--apply`: Apply labels (creating missing standard labels automatically) and
   add missing items to the target project idempotently.

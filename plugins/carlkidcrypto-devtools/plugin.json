@@ -1,7 +1,7 @@
 {
   "name": "carlkidcrypto-devtools",
   "displayName": "carlkidcrypto DevTools",
-  "version": "2026.12.19",
+  "version": "2026.12.19.1",
   "description": "Agentic workflows (gh-aw), CI/CD optimization, CalSemVer release management, SonarQube remediation, fleet operations, local validation, and technical blog publishing skills for carlkidcrypto repositories.",
   "author": {
     "name": "Carlos Santos",
