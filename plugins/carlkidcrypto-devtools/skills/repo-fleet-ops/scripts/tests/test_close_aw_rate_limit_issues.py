@@ -371,3 +371,81 @@ def test_matches_threat_engine_error_request_rejection_429():
     }
     assert mod.is_copilot_429_issue(issue) is True
     assert mod.has_structured_429_metadata(issue["body"]) is True
+
+
+def test_transient_agent_startup_failure_closes_only_when_log_verified(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    body_timeout = (
+        "Failure classification: agent_startup_failure\n"
+        "Failing step: Install GitHub Copilot CLI\n"
+        "https://github.com/carlkidcrypto/purpleair_data_logger/actions/runs/50416693670\n"
+        "<!-- gh-aw-failure-issue: true, failure_cause: agent_startup_failure -->\n"
+    )
+    body_real_bug = (
+        "Failure classification: agent_startup_failure\n"
+        "https://github.com/carlkidcrypto/purpleair_data_logger/actions/runs/50416693671\n"
+        "<!-- gh-aw-failure-issue: true, failure_cause: agent_startup_failure -->\n"
+    )
+    issues = [
+        {
+            "number": 669,
+            "title": "[aw] Docs Continuous Improvement: failed before agent execution started",
+            "author": {"login": "app/github-actions"},
+            "labels": [{"name": "agentic-workflows"}],
+            "body": body_timeout,
+            "url": "https://github.com/carlkidcrypto/purpleair_data_logger/issues/669",
+        },
+        {
+            "number": 670,
+            "title": "[aw] Docs Continuous Improvement: failed before agent execution started",
+            "author": {"login": "app/github-actions"},
+            "labels": [{"name": "agentic-workflows"}],
+            "body": body_real_bug,
+            "url": "https://github.com/carlkidcrypto/purpleair_data_logger/issues/670",
+        },
+    ]
+    calls: List[List[str]] = []
+
+    def fake_run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:
+        calls.append(args)
+        if args[0:2] == ["issue", "list"]:
+            return subprocess.CompletedProcess(
+                args=[gh_bin, *args], returncode=0, stdout=json.dumps(issues), stderr=""
+            )
+        if args[0:2] == ["run", "view"]:
+            out = (
+                "curl: (28) Connection timed out after 300371 milliseconds"
+                if "50416693670" in args
+                else "YAML syntax error in workflow config"
+            )
+            return subprocess.CompletedProcess(
+                args=[gh_bin, *args], returncode=0, stdout=out, stderr=""
+            )
+        if args[0:2] == ["issue", "close"]:
+            return subprocess.CompletedProcess(
+                args=[gh_bin, *args], returncode=0, stdout="", stderr=""
+            )
+        raise AssertionError(f"Unexpected gh command: {args}")
+
+    monkeypatch.setattr(mod, "find_gh", lambda: "gh")
+    monkeypatch.setattr(mod, "run_gh", fake_run_gh)
+
+    rc = mod.main(
+        [
+            "--repo",
+            "carlkidcrypto/purpleair_data_logger",
+            "--verify-logs",
+            "--apply",
+            "--json",
+        ]
+    )
+    assert rc == 0
+    payload = json.loads(capsys.readouterr().out)
+    assert [r["action"] for r in payload] == ["closed", "skipped-unverified"]
+    assert payload[0]["verification_source"] == "logs-transient-startup"
+    assert any(
+        c[0:3] == ["issue", "close", "669"] and mod.DEFAULT_STARTUP_COMMENT in c
+        for c in calls
+    )
+    assert not any(c[0:3] == ["issue", "close", "670"] for c in calls)

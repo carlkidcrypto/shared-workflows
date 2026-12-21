@@ -29,6 +29,11 @@ DEFAULT_COMMENT = (
     "Closing because Copilot credits / engine rate limit (HTTP 429) were "
     "exhausted. Will re-run once credits reset."
 )
+DEFAULT_STARTUP_COMMENT = (
+    "Closing because this gh-aw run hit a transient agent startup/download "
+    "network failure before agent execution started (verified in run logs). "
+    "Will re-run on the next scheduled trigger."
+)
 
 ALLOWED_AUTHORS = {"app/github-actions", "github-actions[bot]"}
 EXCLUDED_TITLE_MARKERS = (
@@ -47,6 +52,22 @@ LOG_429_MARKERS = (
     "429 too many requests",
     "quota_exceeded",
     "quota exceeded",
+)
+TRANSIENT_STARTUP_LOG_MARKERS = (
+    "curl: (28)",
+    "connection timed out",
+    "curl: (56)",
+    "curl: (7)",
+    "curl: (35)",
+    "tls handshake timeout",
+    "http/2 502",
+    "http/2 503",
+    "http/2 504",
+    "502 bad gateway",
+    "503 service unavailable",
+    "504 gateway timeout",
+    "could not resolve host",
+    "temporary failure in name resolution",
 )
 
 
@@ -139,6 +160,44 @@ def is_copilot_429_issue(issue: Dict[str, Any]) -> bool:
     )
 
 
+def is_transient_startup_issue(issue: Dict[str, Any]) -> bool:
+    """Return True if the issue is a gh-aw `agent_startup_failure` candidate.
+
+    Always requires log verification against `TRANSIENT_STARTUP_LOG_MARKERS`
+    before closure so genuine workflow/config errors are never auto-closed.
+    """
+    title = issue.get("title") or ""
+    body = issue.get("body") or ""
+    if is_excluded_aw_issue(title):
+        return False
+    if not is_aw_actor(issue):
+        return False
+    lowered_title = title.lower()
+    lowered_body = body.lower()
+    is_startup = (
+        "failed before agent execution started" in lowered_title
+        or "failure_cause: agent_startup_failure" in lowered_body
+        or "failure classification: agent_startup_failure" in lowered_body
+    )
+    has_aw_marker = (
+        "gh-aw-failure-issue: true" in lowered_body
+        or "gh-aw-workflow-id:" in lowered_body
+    )
+    return is_startup and has_aw_marker
+
+
+def verify_run_logs_transient_startup(gh_bin: str, full_repo: str, run_id: str) -> bool:
+    """Return True if failed run logs confirm a transient network/download startup error."""
+    res = run_gh(
+        gh_bin,
+        ["run", "view", run_id, "--repo", full_repo, "--log-failed"],
+    )
+    if res.returncode != 0:
+        return False
+    combined = f"{res.stdout or ''}\n{res.stderr or ''}".lower()
+    return any(marker in combined for marker in TRANSIENT_STARTUP_LOG_MARKERS)
+
+
 def extract_run_id(body: str) -> Optional[str]:
     """Extract the GitHub Actions run ID from an issue body, if present."""
     match = RUN_ID_RE.search(body or "")
@@ -222,7 +281,9 @@ def process_repo(
     issues = list_open_issues(gh_bin, full_repo, limit)
     results: List[Dict[str, Any]] = []
     for issue in issues:
-        if not is_copilot_429_issue(issue):
+        is_429 = is_copilot_429_issue(issue)
+        is_startup = (not is_429) and is_transient_startup_issue(issue)
+        if not is_429 and not is_startup:
             continue
         number = issue.get("number")
         title = issue.get("title") or ""
@@ -230,7 +291,15 @@ def process_repo(
         run_id = extract_run_id(body)
         verified: Optional[bool] = None
         verification_source = ""
-        if verify_logs:
+        close_comment = comment if is_429 else DEFAULT_STARTUP_COMMENT
+        if is_startup:
+            # Always verify transient startup failures in run logs to avoid closing config bugs.
+            if run_id and verify_run_logs_transient_startup(gh_bin, full_repo, run_id):
+                verified = True
+                verification_source = "logs-transient-startup"
+            else:
+                verified = False
+        elif verify_logs:
             if run_id and verify_run_logs_429(gh_bin, full_repo, run_id):
                 verified = True
                 verification_source = "logs"
@@ -240,13 +309,14 @@ def process_repo(
             else:
                 verified = False
 
-        should_close = apply and (not verify_logs or bool(verified))
+        require_verified = verify_logs or is_startup
+        should_close = apply and (not require_verified or bool(verified))
         action = "would-close"
         error = ""
-        if verify_logs and not verified:
+        if require_verified and not verified:
             action = "skipped-unverified"
         elif should_close:
-            res = close_issue(gh_bin, full_repo, int(number), comment)
+            res = close_issue(gh_bin, full_repo, int(number), close_comment)
             if res.returncode == 0:
                 action = "closed"
             else:
