@@ -124,11 +124,13 @@ python3 scripts/close_aw_rate_limit_issues.py --verify-logs --apply
 - Runs in dry-run mode by default; pass `--apply` to post the explanatory comment and close each matched issue as `"not planned"`.
 - Pass `--verify-logs` to extract the Actions `run_id` from each issue body and verify `gh run view <id> --log-failed` contains `ai_credits_rate_limit_error`, `errorCodes=[429]`, or `errorTypes=["rate_limit"]` before closing.
 
-### 7. Retarget Stacked PRs (Auto-Unstack Stale GitHub PR Stacks)
+### 7. Retarget Stacked PRs & Cascade Stack Merges
 
 ```bash
 python3 scripts/retarget_stacked_pr.py --repo carlkidcrypto/ezsnmp --pr 1530 --base main --dry-run
 python3 scripts/retarget_stacked_pr.py --repo carlkidcrypto/ezsnmp --pr 1530 --base main
+python3 scripts/sync_pr_stack.py --repo carlkidcrypto/purpleair_api --root-pr 605
+python3 scripts/sync_pr_stack.py --repo carlkidcrypto/purpleair_api --root-pr 605 --apply
 ```
 
 - Queries `GET /repos/{owner}/{repo}/pulls/{pr}` to detect whether GitHub still associates the PR with a stack (`.stack.number`), which causes `gh pr edit --base` to fail with `Cannot change the base branch because the pull request is part of a stack`.
