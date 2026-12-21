@@ -58,3 +58,11 @@ When GitHub Copilot or `gh-aw` agentic workflows hit monthly quota or rate limit
 2. **PR Review & Main-Sync (`sync_open_prs_with_main`)**:
    - Perform cross-repo PR status audits, `origin/main` merge-ups in isolated worktrees (`<workspace_root>/wt-<repo>-sync-<pr>`), CI/Codecov checks, and Copilot/reviewer thread replies (`gh api repos/{owner}/{repo}/pulls/{pull_number}/comments -F in_reply_to=...`) directly via local scripts or an agent swarm.
    - Never use `gh pr merge`; leave merging and release publishing to the maintainer (`@carlkidcrypto`).
+
+---
+
+## Issue & PR Screenshot Anonymization Hygiene
+
+- **Redact Before Hosting**: Before attaching user screenshots to public GitHub issues or PRs, redact device serial numbers, home/Wi-Fi names, profile avatars, sensor MAC suffixes, and room names. On Windows 11 when `Pillow` is unavailable in the WSL venv, use built-in PowerShell `System.Drawing` (`FillRectangle` sampled from background/card pixels).
+- **Mandatory Visual Verification**: Always inspect every anonymized PNG via `read_file` before pushing — card/row pitch drift can leave partial text visible on lower rows.
+- **Orphan Branch Hosting**: Push anonymized screenshots to an orphan `ci-screenshots` branch (decoupled from `main`) and embed them in GitHub issues/PRs via pinned 40-char commit SHA `raw.githubusercontent.com` URLs.

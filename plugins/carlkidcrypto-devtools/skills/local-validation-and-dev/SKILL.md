@@ -186,6 +186,7 @@ Always leave the worktree clean before staging (`git add <file1> <file2>`) and p
   - Watch for stale `$HOME/.local/bin/{black,pytest}` shims left behind after system Python minor upgrades (`ModuleNotFoundError`), which shadow `/usr/bin` binaries on `PATH`.
 - **Windows 11 + WSL2 (`Ubuntu-24.04`) Execution Pitfalls**:
   - **Non-Interactive `git push` & `gh`**: Native Windows `git push` can hang on an interactive Credential Manager prompt. Run `git push` and `gh` via WSL2 with `GIT_TERMINAL_PROMPT=0` (`wsl -d Ubuntu-24.04 -- bash -lc "cd ... && GIT_TERMINAL_PROMPT=0 git push ..."`).
+  - **WSL2 `$HOME/.local/bin/gh` Priority**: Always export `PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"` before invoking `gh` in WSL2. Older `/usr/bin/gh` builds fail with `401 Unauthorized` on auto-refreshing `gho_*` OAuth tokens, whereas `$HOME/.local/bin/gh` (v2.108+) refreshes cleanly from `~/.config/gh/hosts.yml`.
   - **PowerShell 5.1 → `wsl.exe` Quoting**: PowerShell strips unescaped inner double quotes and expands `$(...)` when passing arguments to `wsl.exe -- bash -lc '...'`. For any multi-statement WSL command containing nested quotes, `jq`, or `python3 -c`, write a small `.sh` or `.py` helper in the conversation `scratch/` directory and invoke it via `wsl.exe -d Ubuntu-24.04 -- bash /mnt/c/.../scratch/<script>.sh`.
   - **Microsoft Store Python `%LOCALAPPDATA%` Redirection**: Store Python (`py -3.13`) virtualizes `%LOCALAPPDATA%` into `Packages\...\LocalCache\Local\...`. Create native Windows venvs outside `%LOCALAPPDATA%` (e.g., `$env:USERPROFILE\.<app>-venv` or repo-local `.venv-win`).
   - **Wheel Launch Working Directory**: When launching installed native-extension wheels (`ezsnmp-data-logger-gui`, etc.), set `WorkingDirectory` outside the uncompiled source repo (e.g., `%APPDATA%\EzSnmpDataLogger`) so Python imports the compiled wheel from `site-packages` rather than shadowing it with the source tree.
@@ -201,7 +202,7 @@ Always leave the worktree clean before staging (`git add <file1> <file2>`) and p
 ## 6. Consolidated Agent Personas & Repository Skills
 
 - [repo-skills-and-personas.md](references/repo-skills-and-personas.md) — Canonical rules for `the_scribe.md` (`../../agents/the_scribe.md`), `pull-request-guide`, `sphinx-docs`, `python-testing`, and `cpp-testing` shared across all `carlkidcrypto` repositories.
-
+- **Subagent Tool Capabilities**: `The Scribe` is read-only (no shell or file-write tools) — use it for doc audits and drafting, and invoke a write-enabled `self` subagent when a documentation or blog workflow requires `git worktree`, `sphinx-build -W`, `git push`, and `gh pr create`.
 
 ---
 
