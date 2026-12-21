@@ -172,7 +172,14 @@ def parse_draft(draft_path: Path) -> dict:
     tags: list[str] = ["Python", "Networking", "SNMP", "ezsnmp"]
     category = ""
 
-    date_m = re.search(r"^:Date:[ \t]*([^\r\n]+)$", raw, re.MULTILINE)
+    date_val = next(
+        (
+            ln[len(":Date:") :].strip()
+            for ln in raw.splitlines()
+            if ln.startswith(":Date:") and ln[len(":Date:") :].strip()
+        ),
+        "",
+    )
     if date_m:
         date_raw = date_m.group(1).strip()
         try:
@@ -185,7 +192,14 @@ def parse_draft(draft_path: Path) -> dict:
     if time_m:
         reading_time = int(time_m.group(1))
 
-    tags_m = re.search(r"^:Tags:[ \t]*([^\r\n]+)$", raw, re.MULTILINE)
+    tags_val = next(
+        (
+            ln[len(":Tags:") :].strip()
+            for ln in raw.splitlines()
+            if ln.startswith(":Tags:") and ln[len(":Tags:") :].strip()
+        ),
+        "",
+    )
     if tags_m:
         raw_tags = tags_m.group(1).split(",")
         tags = [t.strip().title() for t in raw_tags if t.strip()]

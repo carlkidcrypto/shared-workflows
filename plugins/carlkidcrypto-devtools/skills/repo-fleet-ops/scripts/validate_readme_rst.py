@@ -140,6 +140,8 @@ def _validate_public_https_url(url: str) -> str:
 def _check_url_via_curl(url: str, timeout: int) -> Dict[str, Any]:
     """Fallback HTTP probe using `curl` (avoids macOS Framework Python SSL issues)."""
     safe_url = _validate_public_https_url(url)
+    if not safe_url.startswith("https://") or safe_url.startswith("-"):
+        raise ValueError(f"Unsafe URL: {safe_url!r}")
     safe_timeout = int(timeout)
     if safe_timeout <= 0:
         raise ValueError(f"Timeout must be positive: {timeout!r}")
