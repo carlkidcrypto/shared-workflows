@@ -233,6 +233,65 @@ class TestSonarTriage(unittest.TestCase):
             exit_code = sonar_triage.main(["--project", "carlkidcrypto_ezsnmp"])
         self.assertEqual(exit_code, 1)
 
+    def test_exclusions_liveness_and_duplications(self) -> None:
+        import tempfile
+        from pathlib import Path
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".sonarcloud.properties").write_text(
+                "# comment\nsonar.exclusions=.github/**,docs/**\n", encoding="utf-8"
+            )
+            globs = sonar_triage.load_sonar_exclusions(root)
+            self.assertEqual(globs, [".github/**", "docs/**"])
+            self.assertTrue(
+                sonar_triage.path_is_excluded(
+                    "carlkidcrypto_repo:.github/workflows/ci.yml", globs
+                )
+            )
+            self.assertFalse(
+                sonar_triage.path_is_excluded("carlkidcrypto_repo:scripts/a.py", globs)
+            )
+
+        def fake_fetcher(url: str, params: dict, token=None) -> dict:
+            if "components/show" in url:
+                return {"component": {"analysisDate": "2026-12-20T01:00:00+0000"}}
+            if "project_pull_requests/list" in url:
+                return {
+                    "pullRequests": [
+                        {
+                            "key": "105",
+                            "branch": "feat/x",
+                            "analysisDate": "2026-12-20T01:05:00+0000",
+                            "status": {"qualityGateStatus": "OK"},
+                        }
+                    ]
+                }
+            if "measures/component_tree" in url:
+                return {
+                    "components": [
+                        {
+                            "path": "python/helpers.py",
+                            "measures": [
+                                {"metric": "duplicated_blocks", "value": "3"},
+                                {"metric": "duplicated_lines_density", "value": "12.5"},
+                            ],
+                        }
+                    ]
+                }
+            return {}
+
+        live = sonar_triage.fetch_liveness("carlkidcrypto_repo", fetcher=fake_fetcher)
+        self.assertEqual(live["analysisDate"], "2026-12-20T01:00:00+0000")
+        self.assertEqual(live["latestPullRequest"]["key"], "105")
+
+        dups = sonar_triage.fetch_duplications(
+            "carlkidcrypto_repo", pr=605, fetcher=fake_fetcher
+        )
+        self.assertEqual(len(dups), 1)
+        self.assertEqual(dups[0]["path"], "python/helpers.py")
+        self.assertEqual(dups[0]["duplicated_blocks"], 3)
+
 
 if __name__ == "__main__":
     unittest.main()

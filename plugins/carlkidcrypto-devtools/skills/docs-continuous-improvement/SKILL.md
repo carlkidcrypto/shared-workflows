@@ -46,7 +46,7 @@ Every candidate documentation change must be classified against this rubric befo
 
 ## 1. Fleet Discovery & Collision Check
 
-Before starting a multi-repo run, discover which local repositories ship `.github/workflows/docs_continuous_improvement.md` and check for existing open docs PRs so iterations do not duplicate open work:
+Before starting a multi-repo run, run `scripts/discover_docs_targets.py` (supports `--json` and `--no-fetch`) to discover which local repositories ship `.github/workflows/docs_continuous_improvement.md` and list existing open docs PRs so iterations do not duplicate open work:
 
 ```bash
 for r in shared-workflows ezsnmp ezsnmp_data_logger purpleair_api purpleair_data_logger purpleair-matterbridge carlkidcrypto.github.io os-specific-runner; do
