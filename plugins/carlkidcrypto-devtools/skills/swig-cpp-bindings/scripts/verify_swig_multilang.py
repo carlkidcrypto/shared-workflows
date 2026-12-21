@@ -33,6 +33,10 @@ def verify_cpp_sources(
     extra_flags: list[str] | None = None,
 ) -> list[dict[str, Any]]:
     """Syntax/compile-check C++ sources into a temporary directory."""
+    if compiler not in {"g++", "clang++", "c++"}:
+        raise ValueError(f"Unsupported C++ compiler: {compiler!r}")
+    if std not in {"c++11", "c++14", "c++17", "c++20", "c++23"}:
+        raise ValueError(f"Unsupported C++ standard: {std!r}")
     cxx = shutil.which(compiler)
     if not cxx:
         raise FileNotFoundError(f"C++ compiler not found: {compiler}")

@@ -22,20 +22,20 @@ from typing import Any
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 _REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+_BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 
 def find_gh() -> str:
-    """Locate the GitHub CLI executable, preferring ~/.local/bin/gh on WSL2."""
-    home_gh = Path.home() / ".local" / "bin" / "gh"
-    for candidate in (
-        str(home_gh) if home_gh.is_file() else None,
-        shutil.which("gh"),
-        "/opt/homebrew/bin/gh",
-        "/usr/local/bin/gh",
-    ):
-        if candidate:
-            return candidate
-    raise FileNotFoundError("GitHub CLI (`gh`) not found in PATH or standard locations")
+    """Resolve `gh` binary path (prefers ~/.local/bin/gh on WSL2)."""
+    local = Path.home() / ".local" / "bin" / "gh"
+    resolved = (
+        str(local)
+        if local.is_file()
+        else (shutil.which("gh") or "/opt/homebrew/bin/gh")
+    )
+    if not Path(resolved).is_file():
+        raise FileNotFoundError("GitHub CLI (`gh`) not found")
+    return resolved
 
 
 def _safe_args(args: list[str]) -> list[str]:
@@ -167,6 +167,9 @@ def sync_stack(
         for parent, child in edges:
             p_branch = parent["headRefName"]
             c_branch = child["headRefName"]
+            for b in (p_branch, c_branch):
+                if not _BRANCH_RE.fullmatch(b) or ".." in b:
+                    raise ValueError(f"Unsafe branch ref: {b!r}")
             entry = {
                 "parent_pr": parent["number"],
                 "parent_branch": p_branch,

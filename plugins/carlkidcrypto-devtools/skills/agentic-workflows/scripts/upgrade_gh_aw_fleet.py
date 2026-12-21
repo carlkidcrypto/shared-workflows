@@ -31,6 +31,8 @@ DEFAULT_REPOS = [
     "os-specific-runner",
 ]
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+_SAFE_NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+_SAFE_BRANCH_RE = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._/-]*$")
 
 
 def find_gh() -> str:
@@ -117,6 +119,10 @@ def process_repo(
     branch_name: str = "chore/upgrade-gh-aw",
 ) -> dict[str, Any]:
     """Inspect or upgrade/recompile gh-aw workflows for a single repository."""
+    if not _SAFE_NAME_RE.fullmatch(repo_name) or not _SAFE_NAME_RE.fullmatch(owner):
+        raise ValueError(f"Invalid owner/repo: {owner!r}/{repo_name!r}")
+    if not _SAFE_BRANCH_RE.fullmatch(branch_name) or ".." in branch_name:
+        raise ValueError(f"Invalid branch name: {branch_name!r}")
     repo_dir = root / repo_name
     result: dict[str, Any] = {
         "repo": f"{owner}/{repo_name}",

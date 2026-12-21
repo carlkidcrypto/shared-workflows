@@ -32,17 +32,16 @@ _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 
 
 def find_gh() -> str:
-    """Locate the GitHub CLI executable, preferring ~/.local/bin/gh on WSL2."""
-    home_gh = Path.home() / ".local" / "bin" / "gh"
-    for candidate in (
-        str(home_gh) if home_gh.is_file() else None,
-        shutil.which("gh"),
-        "/opt/homebrew/bin/gh",
-        "/usr/local/bin/gh",
-    ):
-        if candidate:
-            return candidate
-    raise FileNotFoundError("GitHub CLI (`gh`) not found in PATH or standard locations")
+    """Return path to `gh` CLI."""
+    paths = [
+        Path.home() / ".local" / "bin" / "gh",
+        Path("/opt/homebrew/bin/gh"),
+        Path("/usr/local/bin/gh"),
+    ]
+    found = next((str(p) for p in paths if p.is_file()), shutil.which("gh"))
+    if not found:
+        raise FileNotFoundError("GitHub CLI (`gh`) not found")
+    return found
 
 
 def _run(cmd: list[str]) -> subprocess.CompletedProcess[str]:
