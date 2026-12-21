@@ -410,3 +410,21 @@ When building unified multi-language Meson/SWIG repositories (Python, Node-API, 
 - **README.rst Guidance**: Document the Smart App Control-safe Windows 11 `pip` wheel install (into a venv outside `%LOCALAPPDATA%`, launching `--frontend tk` from `%APPDATA%\<AppName>`) alongside `Get-FileHash`, `gh attestation verify --owner carlkidcrypto`, and `gpg --verify SHA256SUMS.txt.asc SHA256SUMS.txt` commands.
 
 ---
+
+
+---
+
+## Guard Optional Non-Glob Files in Release Asset Upload Loops
+
+`shopt -s nullglob` only drops unmatched **wildcard globs** (`*.exe`, `*.msix`, `*.dmg`), **not** literal non-glob filenames such as `all-desktop-dist/SHA256SUMS.txt.asc`. When `GPG_PRIVATE_KEY` is unset and no `.asc` signature is created, a literal `SHA256SUMS.txt.asc` entry in `ASSETS=(...)` causes `gh release upload` to exit `1` after uploading all real installers.
+
+Always append optional non-glob files conditionally:
+
+```bash
+if [ -f "all-desktop-dist/SHA256SUMS.txt" ]; then
+  ASSETS+=(all-desktop-dist/SHA256SUMS.txt)
+fi
+if [ -f "all-desktop-dist/SHA256SUMS.txt.asc" ]; then
+  ASSETS+=(all-desktop-dist/SHA256SUMS.txt.asc)
+fi
+```
