@@ -320,6 +320,10 @@ Configure root `.sonarcloud.properties` to exclude **only** generated, vendored,
    sonar.cpd.exclusions=docs/**,sphinx_docs_build/**,.github/**,third_party/**,**/*_wrap.*,build/**,dist/**,coverage/**
    ```
 
+> [!WARNING]
+> **SonarQube Cloud Automatic Analysis Key Allowlist**: Never place scanner-only keys such as `sonar.python.version` inside `.sonarcloud.properties` on repositories using **Automatic Analysis**. Unsupported keys cause Automatic Analysis to silently pause on subsequent commits and PRs. Stick to Automatic-Analysis-supported keys (`sonar.exclusions`, `sonar.cpd.exclusions`, `sonar.sources`, `sonar.tests`, `sonar.coverage.exclusions`).
+> - **Liveness Check**: If SonarCloud stops posting PR checks, inspect `https://sonarcloud.io/api/components/show?component=carlkidcrypto_<repo>` (`analysisDate`) and `https://sonarcloud.io/api/project_pull_requests/list?project=carlkidcrypto_<repo>` to confirm Automatic Analysis is still running.
+
 #### B. Structural Code Deduplication (C++ / Python)
 - **Shared Structs & Data Models**:
   - Never duplicate struct definitions (e.g. `SnmpRecord`, `MetricsPayload`, `LogEntry`) across multiple `.cpp` or `.hpp` files.

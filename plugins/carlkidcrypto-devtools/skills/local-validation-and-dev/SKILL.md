@@ -114,6 +114,8 @@ Manual equivalent sequence:
    ```bash
    black --check .
    ```
+   - **Default Line Length (`88`)**: Always run `black` with its default line length (`88`, matching `reusable_python_black.yml`'s `black --check .`) unless a repository's `pyproject.toml` explicitly overrides `line-length`. Passing `--line-length 100` locally causes CI `black` failures.
+   - **WSL2 Non-Interactive `git push` with `~/.local/bin/gh`**: When `GIT_TERMINAL_PROMPT=0` triggers `fatal: could not read Username for 'https://github.com': terminal prompts disabled` after installing or upgrading `gh` in `~/.local/bin/gh`, pass `-c "credential.helper=!$HOME/.local/bin/gh auth git-credential"` to `git push` (or re-run `gh auth setup-git`).
 2. **C/C++ formatting**:
    ```bash
    clang-format -n -Werror <cpp-and-header-files>

@@ -90,6 +90,11 @@ The GitHub Agentic Workflow Firewall runs an egress proxy (Squid) with a strict 
   2. Add the host (or ecosystem preset) to `network.allowed` in the workflow `.md` frontmatter.
   3. Recompile via `gh aw compile`.
 
+### API-Watcher Workflows (apiDoc SPAs)
+- Never curl a JS-rendered apiDoc SPA root URL (it returns only a static navbar shell). Fetch both `api_project.json` (including `header.content` for changelogs and behavioral updates) and `api_data.json` (extracting **all four** sections: `header`, `parameter`, `success`, and `error`, plus endpoint `description`).
+- When a watcher formats Python edits with `black` (and installs it if absent), include `python` in `network.allowed` so AWF Squid does not SSL-block `pip install`.
+- For multi-language SWIG repos (`purpleair_api`), require 1:1 parity updates across `python/` and `swig/` (plus JS/C#/Go tests).
+
 ---
 
 ## 5. Scheduled Workflow Deduplication (`skip-if-match`)
