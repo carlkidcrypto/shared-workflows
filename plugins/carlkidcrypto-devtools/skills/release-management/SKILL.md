@@ -120,7 +120,8 @@ Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight
 
 - `scripts/wt_preflight.sh` — Safe worktree `check`, `create`, and `prune` without touching other agents' worktrees.
 - `scripts/audit_dependabot_and_shas.py` — Audits open Dependabot alerts and scans workflows for unpinned `uses:` refs (`--repo`, `--all-repos`, `--check-workflows`, `--json`).
-- `scripts/post_release_check.py` — Verifies `release`-event workflow runs, live PyPI/npm/NuGet/GitHub Release assets, and optionally backfills release notes (`--repo`, `--tag`, `--update-notes`, `--json`).
+- `scripts/post_release_check.py` — Verifies `release`-event workflow runs (with per-job status and cleaned `--allow-escape-sequences` failed-job log tails), live PyPI/npm/NuGet/GitHub Release assets (including exact `pypi_tag_files` count), and optionally backfills + audits release notes (`--repo`, `--tag`, `--update-notes`, `--verify-notes`, `--no-job-details`, `--json`).
+- `scripts/triage_release_issues.py` — Cross-references open non-PR issues against merged & open PRs since `--from-tag` (or auto-resolved latest tag / `--stable-only`), categorizing each as `RESOLVED`, `PARTIAL`, `AW_429`, `EXCLUDED` (`--exclude <num>`), or `UNTOUCHED` (`--repo`, `--from-tag`, `--stable-only`, `--exclude`, `--json`).
 - `scripts/calsemver_release_helper.py` — Parses/normalizes CalSemVer versions across PEP 440, SemVer 2.0.0, and Sphinx tags, and discovers local Sphinx Python 3.13/3.14 venvs.
 - `scripts/update_local_desktop.sh` — Non-editable local desktop app install & smoke test (`--source-dir`, `--python`, `--ezsnmp-spec`).
 - `scripts/update_pypi_requirement_hashes.py` — Zero-dependency PyPI SHA-256 hash updater for `--require-hashes` files (`--requirements`, `--pkg name==ver`, `--require-wheel cp314 --require-wheel manylinux`, `--dry-run`, `--json`).

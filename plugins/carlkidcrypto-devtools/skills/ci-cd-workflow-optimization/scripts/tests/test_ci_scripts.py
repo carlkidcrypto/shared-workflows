@@ -18,6 +18,7 @@ if str(SCRIPTS_DIR) not in sys.path:
 
 import gh_pr_mail  # noqa: E402
 import rerun_cancelled_jobs  # noqa: E402
+import triage_ci_failures  # noqa: E402
 
 
 def _completed(stdout: str = "", stderr: str = "", returncode: int = 0):
@@ -525,6 +526,80 @@ class TestLintCiScript(unittest.TestCase):
             )
             self.assertEqual(res.returncode, 0, msg=res.stderr)
             self.assertIn("All checks passed.", res.stdout)
+
+
+class TestTriageCiFailures(unittest.TestCase):
+    """Tests for triage_ci_failures.py --job-id and in-progress fallback."""
+
+    def test_fetch_job_logs_strips_ansi_and_post_cleanup(self):
+        raw = "\x1b[31mFAILED test_x\x1b[0m\nAssertionError\nPost job cleanup\nnoise\n"
+
+        def fake_run_gh(_gh_bin, args):
+            self.assertIn("--allow-escape-sequences", args)
+            self.assertEqual(
+                args[-1], "repos/carlkidcrypto/ezsnmp/actions/jobs/4242/logs"
+            )
+            return _completed(stdout=raw)
+
+        with mock.patch("triage_ci_failures.run_gh", side_effect=fake_run_gh):
+            logs = triage_ci_failures.fetch_job_logs(
+                "gh", "carlkidcrypto", "ezsnmp", 4242, max_log_lines=10
+            )
+        self.assertEqual(logs["lines"], ["FAILED test_x", "AssertionError"])
+        self.assertEqual(logs["source"], "job_api")
+
+    def test_main_job_id_outputs_json(self):
+        stdout = io.StringIO()
+        with (
+            mock.patch("triage_ci_failures.find_gh", return_value="/usr/bin/gh"),
+            mock.patch(
+                "triage_ci_failures.run_gh",
+                return_value=_completed(stdout="line1\nline2\nPost Checkout\n"),
+            ),
+            redirect_stdout(stdout),
+        ):
+            rc = triage_ci_failures.main(
+                ["--repo", "carlkidcrypto/ezsnmp", "--job-id", "777", "--json"]
+            )
+        self.assertEqual(rc, 0)
+        parsed = json.loads(stdout.getvalue())
+        self.assertEqual(parsed["job_id"], 777)
+        self.assertEqual(parsed["logs"]["lines"], ["line1", "line2"])
+
+    def test_triage_run_falls_back_to_job_api_when_run_log_empty(self):
+        def fake_run_gh(_gh_bin, args):
+            if args[:2] == ["run", "view"]:
+                return _completed(
+                    stdout="", stderr="run is still in progress", returncode=1
+                )
+            if args[0] == "api" and args[-1].endswith("/jobs/901/logs"):
+                return _completed(stdout="fatal: test failed\nPost job cleanup\n")
+            raise AssertionError(f"Unexpected args: {args}")
+
+        jobs = [
+            {
+                "id": 901,
+                "name": "pytest",
+                "conclusion": "failure",
+                "runner_id": 55,
+                "steps": [{"name": "Run tests", "conclusion": "failure"}],
+            }
+        ]
+        with (
+            mock.patch("triage_ci_failures.fetch_run_jobs", return_value=jobs),
+            mock.patch("triage_ci_failures.run_gh", side_effect=fake_run_gh),
+        ):
+            res = triage_ci_failures.triage_run(
+                "gh",
+                "carlkidcrypto",
+                "ezsnmp",
+                {"id": 10, "name": "CI", "conclusion": "failure"},
+                rerun_infra_drops=False,
+                dry_run=False,
+                max_log_lines=20,
+            )
+        self.assertEqual(res["failed_logs"]["source"], "job_api")
+        self.assertEqual(res["failed_logs"]["lines"], ["fatal: test failed"])
 
 
 if __name__ == "__main__":
