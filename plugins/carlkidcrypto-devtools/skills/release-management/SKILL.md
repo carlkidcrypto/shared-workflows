@@ -124,6 +124,7 @@ Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight
 - `scripts/triage_release_issues.py` — Cross-references open non-PR issues against merged & open PRs since `--from-tag` (or auto-resolved latest tag / `--stable-only`), categorizing each as `RESOLVED`, `PARTIAL`, `AW_429`, `EXCLUDED` (`--exclude <num>`), or `UNTOUCHED` (`--repo`, `--from-tag`, `--stable-only`, `--exclude`, `--json`).
 - `scripts/calsemver_release_helper.py` — Parses/normalizes CalSemVer versions across PEP 440, SemVer 2.0.0, and Sphinx tags, and discovers local Sphinx Python 3.13/3.14 venvs.
 - `scripts/update_local_desktop.sh` — Non-editable local desktop app install & smoke test (`--source-dir`, `--python`, `--ezsnmp-spec`).
+- `scripts/update_pypi_requirement_hashes.py` — Zero-dependency PyPI SHA-256 hash updater for `--require-hashes` files (`--requirements`, `--pkg name==ver`, `--require-wheel cp314 --require-wheel manylinux`, `--dry-run`, `--json`).
 
 ## Dependency-Ordered Fleet Releases & Pre-Publish Gates
 
