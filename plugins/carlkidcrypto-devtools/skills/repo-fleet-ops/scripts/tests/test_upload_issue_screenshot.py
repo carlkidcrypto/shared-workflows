@@ -39,6 +39,17 @@ def test_validate_safe_subdir_rejects_traversal():
         MOD.validate_safe_subdir("../escape")
 
 
+def test_validate_branch_and_commit_message():
+    assert MOD.validate_branch_name("ci-screenshots") == "ci-screenshots"
+    with pytest.raises(ValueError):
+        MOD.validate_branch_name("--delete")
+    with pytest.raises(ValueError):
+        MOD.validate_branch_name("a..b")
+    assert MOD.validate_commit_message("docs: add image") == "docs: add image"
+    with pytest.raises(ValueError):
+        MOD.validate_commit_message("-flag")
+
+
 def test_build_raw_url():
     url = MOD.build_raw_url(
         "carlkidcrypto/purpleair-matterbridge",

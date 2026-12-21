@@ -21,8 +21,30 @@ import sys
 from pathlib import Path
 
 SAFE_SEGMENT_RE = re.compile(r"^[A-Za-z0-9._-]+$")
+SAFE_BRANCH_RE = re.compile(r"^[A-Za-z0-9._/-]+$")
 DEFAULT_BRANCH = "ci-screenshots"
 DEFAULT_SUBDIR = "issue-screenshots"
+
+
+def validate_branch_name(branch: str) -> str:
+    """Validate a git branch name against command/argument injection."""
+    cleaned = branch.strip()
+    if (
+        not cleaned
+        or cleaned.startswith("-")
+        or ".." in cleaned
+        or not SAFE_BRANCH_RE.fullmatch(cleaned)
+    ):
+        raise ValueError(f"Unsafe git branch name: {branch!r}")
+    return cleaned
+
+
+def validate_commit_message(message: str) -> str:
+    """Validate a git commit message has no NUL bytes and is non-empty."""
+    cleaned = message.strip()
+    if not cleaned or "\x00" in cleaned or cleaned.startswith("-"):
+        raise ValueError(f"Unsafe commit message: {message!r}")
+    return cleaned
 
 
 def _run_git(
@@ -82,6 +104,8 @@ def upload_screenshots(
     if not (resolved_repo / ".git").exists():
         raise ValueError(f"Not a git repository: {resolved_repo}")
 
+    safe_branch = validate_branch_name(branch)
+    safe_message = validate_commit_message(commit_message)
     safe_subdir = validate_safe_subdir(subdir)
     resolved_files = []
     for f in files:
@@ -109,14 +133,14 @@ def upload_screenshots(
         ]
         return {
             "repo": repo_slug,
-            "branch": branch,
+            "branch": safe_branch,
             "commit_sha": None,
             "dry_run": True,
             "images": entries,
         }
 
     _run_git(resolved_repo, ["fetch", "origin", "--prune"])
-    wt_dir = resolved_repo.parent / f"wt-{resolved_repo.name}-{branch}"
+    wt_dir = resolved_repo.parent / f"wt-{resolved_repo.name}-{safe_branch}"
     if wt_dir.exists():
         subprocess.run(
             ["git", "worktree", "remove", "--force", str(wt_dir)],
@@ -125,7 +149,7 @@ def upload_screenshots(
         )
         _run_git(resolved_repo, ["worktree", "prune"])
 
-    remote_ref = f"refs/remotes/origin/{branch}"
+    remote_ref = f"refs/remotes/origin/{safe_branch}"
     has_remote = (
         subprocess.run(
             ["git", "show-ref", "--verify", "--quiet", remote_ref],
@@ -139,27 +163,36 @@ def upload_screenshots(
         if has_remote:
             _run_git(
                 resolved_repo,
-                ["worktree", "add", "-B", branch, str(wt_dir), f"origin/{branch}"],
+                [
+                    "worktree",
+                    "add",
+                    "-B",
+                    safe_branch,
+                    str(wt_dir),
+                    f"origin/{safe_branch}",
+                ],
             )
         else:
             _run_git(
                 resolved_repo,
-                ["worktree", "add", "--orphan", "-b", branch, str(wt_dir)],
+                ["worktree", "add", "--orphan", "-b", safe_branch, str(wt_dir)],
             )
 
         dest_dir = wt_dir / safe_subdir
         dest_dir.mkdir(parents=True, exist_ok=True)
         rel_paths: list[str] = []
         for rf in resolved_files:
-            dest_file = dest_dir / rf.name
+            dest_file = (dest_dir / rf.name).resolve()
+            if not dest_file.is_relative_to(wt_dir.resolve()):
+                raise ValueError(f"Destination escapes worktree: {dest_file}")
             shutil.copy2(rf, dest_file)
             rel_paths.append((safe_subdir / rf.name).as_posix())
 
         _run_git(wt_dir, ["add", "--", *rel_paths])
         status = _run_git(wt_dir, ["status", "--porcelain", "--", *rel_paths]).stdout
         if status.strip():
-            _run_git(wt_dir, ["commit", "-m", commit_message])
-            _run_git(wt_dir, ["push", "-u", "origin", branch])
+            _run_git(wt_dir, ["commit", "-m", safe_message])
+            _run_git(wt_dir, ["push", "-u", "origin", safe_branch])
 
         commit_sha = _run_git(wt_dir, ["rev-parse", "HEAD"]).stdout.strip()
         images = []
@@ -175,7 +208,7 @@ def upload_screenshots(
             )
         return {
             "repo": repo_slug,
-            "branch": branch,
+            "branch": safe_branch,
             "commit_sha": commit_sha,
             "dry_run": False,
             "images": images,
@@ -193,7 +226,7 @@ def upload_screenshots(
         )
 
 
-def main(argv: list[str] | None = None) -> int:
+def main(argv: list[str] | None = None) -> None:
     parser = argparse.ArgumentParser(
         description="Upload anonymized screenshots to an orphan ci-screenshots branch."
     )
@@ -250,8 +283,7 @@ def main(argv: list[str] | None = None) -> int:
     else:
         for img in result["images"]:  # type: ignore[index]
             print(img.get("markdown") or img["url"])
-    return 0
 
 
 if __name__ == "__main__":
-    raise SystemExit(main())
+    main()

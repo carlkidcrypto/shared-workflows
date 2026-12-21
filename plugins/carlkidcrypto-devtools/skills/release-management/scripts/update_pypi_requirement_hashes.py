@@ -43,7 +43,13 @@ def parse_package_specs(specs: list[str]) -> list[tuple[str, str]]:
 
 def fetch_pypi_release(package: str, version: str, timeout: int = 15) -> dict[str, Any]:
     """Fetch JSON metadata for `package==version` from PyPI."""
+    if not re.fullmatch(r"[a-z0-9][a-z0-9._-]*", package):
+        raise ValueError(f"Unsafe PyPI package name: {package!r}")
+    if not re.fullmatch(r"[A-Za-z0-9._+-]+", version):
+        raise ValueError(f"Unsafe PyPI version: {version!r}")
     url = PYPI_JSON_TEMPLATE.format(package=package, version=version)
+    if not url.startswith("https://pypi.org/pypi/"):
+        raise ValueError(f"Unexpected PyPI URL: {url!r}")
     request = Request(
         url,
         headers={
