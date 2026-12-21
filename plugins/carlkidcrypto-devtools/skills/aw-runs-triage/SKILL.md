@@ -44,6 +44,7 @@ The script groups comments by `(repo, issue_kind, workflow)` and classifies each
 - `TRUE_NOOP`: `reported_no_action` outcome, `agent` job `success`, no error markers found.
 - `FALSE_NOOP_SUSPECT`: `incomplete` outcome, non-success `agent` job, or firewall/DIFC/permission/tool-error markers found in failed logs.
 - `RATE_LIMITED_429`: Confirmed Copilot HTTP `429` / `quota_exceeded` / `ai_credits_rate_limit_error` (including newer `gh-aw` `[aw] <Workflow>: had a request rejected` issues with `Failure classification: request_rejection`, `Engine HTTP error codes: 429`, `Last engine error type: unknown`, and optional `<!-- gh-aw-threat-engine-error -->` banner — e.g. `ezsnmp#1729`).
+- `TRANSIENT_STARTUP_FAILURE` (handled in Track 1 by `close_aw_rate_limit_issues.py`): `[aw] <Workflow>: failed before agent execution started` (`failure_cause: agent_startup_failure`, e.g. `purpleair_data_logger#669`) **only** when failed run logs confirm a transient network/download timeout (such as `curl: (28) Connection timed out` during `Install GitHub Copilot CLI`); non-transient startup failures remain `skipped-unverified` so real config bugs are never auto-closed.
 - `DETECTION_FAILURE_NON_429`: `detector_execution_failure` without HTTP 429 markers — likely a `detection` or `agent` misconfiguration.
 - `THREAT_WARNING`: Threat detection produced a `warning` / `threat_detected` finding — requires immediate security review.
 
