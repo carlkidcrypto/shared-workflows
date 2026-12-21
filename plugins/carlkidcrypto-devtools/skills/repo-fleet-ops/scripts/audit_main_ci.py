@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional
 
 DEFAULT_OWNER = "carlkidcrypto"
 DEFAULT_REPOS = [
@@ -44,6 +44,8 @@ NON_SUCCESS_CONCLUSIONS = {
 ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
 CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
 REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
+BRANCH_RE = re.compile(r"^[A-Za-z0-9._/\-]+$")
+UNSAFE_FLAGS = frozenset({"--upload-pack", "--receive-pack", "--exec"})
 RATE_LIMIT_RE = re.compile(
     r"(ai_credits_rate_limit_error|errorCodes=\[429\]|errorTypes=\[\"rate_limit\"\]|"
     r"engine_rate_limit_429|HTTP\s+429|hit engine rate limit)",
@@ -81,6 +83,14 @@ def validate_repo(repo: str, owner: str = DEFAULT_OWNER) -> str:
     return candidate
 
 
+def validate_branch(branch: str) -> str:
+    """Validate git branch name."""
+    candidate = branch.strip()
+    if not BRANCH_RE.match(candidate) or ".." in candidate or candidate.startswith("-"):
+        raise ValueError(f"Invalid branch name: {branch!r}")
+    return candidate
+
+
 def run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:
     """Execute a `gh` command safely without a shell."""
     if not gh_bin or CONTROL_CHARS_RE.search(gh_bin):
@@ -88,6 +98,8 @@ def run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:
     for arg in args:
         if CONTROL_CHARS_RE.search(arg):
             raise ValueError(f"Unsafe gh argument: {arg!r}")
+        if arg.split("=", 1)[0] in UNSAFE_FLAGS:
+            raise ValueError(f"Disallowed gh flag: {arg!r}")
     return subprocess.run([gh_bin, *args], text=True, capture_output=True, shell=False)
 
 
@@ -122,9 +134,12 @@ def fetch_branch_runs(
     include_release_events: bool = False,
 ) -> List[Dict[str, Any]]:
     """Fetch recent workflow runs for `branch` (and optionally `release` events)."""
+    safe_repo = validate_repo(full_repo)
+    safe_branch = validate_branch(branch)
+    safe_limit = max(1, min(int(limit), 100))
     args = [
         "api",
-        f"repos/{full_repo}/actions/runs?branch={branch}&per_page={limit}",
+        f"repos/{safe_repo}/actions/runs?branch={safe_branch}&per_page={safe_limit}",
     ]
     res = run_gh(gh_bin, args)
     runs: List[Dict[str, Any]] = []
@@ -136,7 +151,7 @@ def fetch_branch_runs(
             gh_bin,
             [
                 "api",
-                f"repos/{full_repo}/actions/runs?event=release&per_page={limit}",
+                f"repos/{safe_repo}/actions/runs?event=release&per_page={safe_limit}",
             ],
         )
         if rel_res.returncode == 0 and rel_res.stdout.strip():
@@ -427,6 +442,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     raw_repos = args.repos if args.repos else DEFAULT_REPOS
     try:
         repos = [validate_repo(r, args.owner) for r in raw_repos]
+        safe_branch = validate_branch(args.branch)
     except ValueError as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 2
@@ -435,7 +451,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     data = audit_repos(
         gh_bin=gh_bin,
         repos=repos,
-        branch=args.branch,
+        branch=safe_branch,
         limit=args.limit,
         all_runs=args.all_runs,
         include_release_events=args.include_release_events,

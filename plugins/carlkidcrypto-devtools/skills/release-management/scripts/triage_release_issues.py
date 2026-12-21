@@ -19,7 +19,7 @@ import shutil
 import subprocess
 import sys
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Set, Tuple
+from typing import Any, Dict, List, Optional, Set
 
 DEFAULT_OWNER = "carlkidcrypto"
 REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
@@ -35,6 +35,8 @@ AW_429_RE = re.compile(
     re.IGNORECASE,
 )
 CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
+UNSAFE_FLAGS = frozenset({"--upload-pack", "--receive-pack", "--exec"})
+ALLOWED_PR_STATES = frozenset({"merged", "open"})
 
 
 def find_gh() -> str:
@@ -77,6 +79,8 @@ def run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:
     for arg in args:
         if CONTROL_CHARS_RE.search(arg):
             raise ValueError(f"Unsafe gh argument: {arg!r}")
+        if arg.split("=", 1)[0] in UNSAFE_FLAGS:
+            raise ValueError(f"Disallowed gh flag: {arg!r}")
     return subprocess.run([gh_bin, *args], text=True, capture_output=True, shell=False)
 
 
@@ -142,17 +146,21 @@ def fetch_prs(
     gh_bin: str, full_repo: str, state: str, limit: int = 200
 ) -> List[Dict[str, Any]]:
     """Fetch pull requests (`merged` or `open`) for cross-referencing."""
+    safe_repo = validate_repo(full_repo)
+    if state not in ALLOWED_PR_STATES:
+        raise ValueError(f"Invalid PR state: {state!r}")
+    safe_limit = max(1, min(int(limit), 300))
     res = run_gh(
         gh_bin,
         [
             "pr",
             "list",
             "--repo",
-            full_repo,
+            safe_repo,
             "--state",
             state,
             "--limit",
-            str(limit),
+            str(safe_limit),
             "--json",
             "number,title,body,mergedAt,url,state",
         ],
