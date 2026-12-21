@@ -682,24 +682,36 @@ def detect_multilang_targets(
     ):
         targets["pypi"] = package or (repo.split("/")[-1] if repo else DEFAULT_PACKAGE)
 
-    # JavaScript / Node.js (npm) — dedicated javascript/ binding directory
-    js_pkg = repo_root / "javascript" / "package.json"
-    if js_pkg.is_file():
-        npm_name = _read_json_name(js_pkg)
-        if npm_name:
-            targets["npm"] = npm_name
+    # JavaScript / Node.js (npm) — dedicated javascript/ or bindings/javascript/ directory
+    for js_pkg in (
+        repo_root / "javascript" / "package.json",
+        repo_root / "bindings" / "javascript" / "package.json",
+    ):
+        if js_pkg.is_file():
+            npm_name = _read_json_name(js_pkg)
+            if npm_name:
+                targets["npm"] = npm_name
+            break
 
-    # C# / .NET (NuGet) — top-level *.csproj inside csharp/
-    csharp_dir = repo_root / "csharp"
-    if csharp_dir.is_dir():
-        csprojs = sorted(
-            p for p in csharp_dir.glob("*.csproj") if "test" not in p.stem.lower()
-        )
-        if csprojs:
-            targets["nuget"] = _read_csproj_package_id(csprojs[0])
+    # C# / .NET (NuGet) — top-level *.csproj inside csharp/ or bindings/csharp/
+    for csharp_dir in (
+        repo_root / "csharp",
+        repo_root / "bindings" / "csharp",
+    ):
+        if csharp_dir.is_dir():
+            csprojs = sorted(
+                p for p in csharp_dir.glob("*.csproj") if "test" not in p.stem.lower()
+            )
+            if csprojs:
+                targets["nuget"] = _read_csproj_package_id(csprojs[0])
+                break
 
-    # Go module — go/go.mod or root go.mod
-    for go_mod in (repo_root / "go" / "go.mod", repo_root / "go.mod"):
+    # Go module — go/go.mod, bindings/go/go.mod, or root go.mod
+    for go_mod in (
+        repo_root / "go" / "go.mod",
+        repo_root / "bindings" / "go" / "go.mod",
+        repo_root / "go.mod",
+    ):
         if go_mod.is_file():
             mod_path = _read_go_module(go_mod)
             if mod_path:

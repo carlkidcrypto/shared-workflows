@@ -287,3 +287,37 @@ class TestGenerateReleaseNotes(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+def test_detect_multilang_targets_bindings_subdir_layout(tmp_path: Path) -> None:
+    (tmp_path / "pyproject.toml").write_text(
+        '[project]\nname = "ezsnmp-data-logger"\n', encoding="utf-8"
+    )
+    js_dir = tmp_path / "bindings" / "javascript"
+    js_dir.mkdir(parents=True)
+    (js_dir / "package.json").write_text(
+        '{"name": "ezsnmp-data-logger"}\n', encoding="utf-8"
+    )
+    cs_dir = tmp_path / "bindings" / "csharp"
+    cs_dir.mkdir(parents=True)
+    (cs_dir / "EzSnmpDataLogger.csproj").write_text(
+        "<Project><PropertyGroup><PackageId>EzSnmpDataLogger</PackageId></PropertyGroup></Project>\n",
+        encoding="utf-8",
+    )
+    go_dir = tmp_path / "bindings" / "go"
+    go_dir.mkdir(parents=True)
+    (go_dir / "go.mod").write_text(
+        "module github.com/carlkidcrypto/ezsnmp_data_logger/bindings/go\n",
+        encoding="utf-8",
+    )
+
+    assert gen_mod.detect_ecosystem(tmp_path) == "multi"
+    targets = gen_mod.detect_multilang_targets(
+        tmp_path, repo="carlkidcrypto/ezsnmp_data_logger"
+    )
+    assert targets == {
+        "pypi": "ezsnmp-data-logger",
+        "npm": "ezsnmp-data-logger",
+        "nuget": "EzSnmpDataLogger",
+        "go": "github.com/carlkidcrypto/ezsnmp_data_logger/bindings/go",
+    }
