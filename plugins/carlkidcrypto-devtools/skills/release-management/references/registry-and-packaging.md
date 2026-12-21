@@ -60,3 +60,10 @@ To install a local `ezsnmp_data_logger` worktree or repository non-editably into
   --source-dir <workspace_root>/wt-ezsnmp_data_logger-<task> \
   [--ezsnmp-spec <pip-spec-or-wheel>]
 ```
+
+---
+
+## 5. `purpleair-matterbridge` Release & Matterbridge `--bridge` Notes
+
+- **PyPI Hash Regeneration (`docker/requirements.txt`)**: `release_tools/bump_purpleair_data_logger.sh` updates the `purpleair-data-logger==<ver>` line and markdown fences, but `docker/Dockerfile` installs with `--no-build --require-hashes`. Always fetch and write all sorted PyPI `--hash=sha256:...` digests for both `purpleair-data-logger` and `purpleair-api` (after verifying `cp314` `manylinux` wheels are live on PyPI), and `git grep` for stale prerelease versions in `README.rst` (`.. code-block:: text` blocks).
+- **Matterbridge `--bridge` Root Node vs. Bridged Endpoints**: In `--bridge` mode (`@matterbridge/core` `createMatterbridgeServerNode`), Matterbridge supports `--vendorName` and `--productName` CLI flags and writable `BasicInformation.nodeLabel`, but hardcodes root `productLabel` (`"Matter Bridge"`) and `softwareVersionString` (Matterbridge runtime version). Never silently switch a commissioned bridge from `--bridge` to `--childbridge` (changes `storeId` and breaks existing Google Home pairing); expose the repo release version (`package.json`) and product URL on each bridged endpoint's `BridgedDeviceBasicInformation` instead.
