@@ -145,6 +145,15 @@ python3 scripts/inspect_pr_ci.py --repo carlkidcrypto/ezsnmp --pr 1530 --rerun-f
 - Summarizes `statusCheckRollup` counts (`pass`, `fail`, `pending`, `skipped`), lists every non-passing check with its workflow name, `run_id`, and `job_id`, and avoids ad-hoc `gh pr view --json statusCheckRollup` Python one-liners.
 - Pass `--rerun-failed` (optionally with `--dry-run`) to trigger `POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs` for every unique failed Actions run on the PR.
 
+### 9. Upload Anonymized Issue/PR Screenshots (`ci-screenshots` Orphan Branch)
+
+```bash
+python3 scripts/upload_issue_screenshot.py --repo-dir /path/to/repo --files img1.png img2.png --dry-run
+python3 scripts/upload_issue_screenshot.py --repo-dir /path/to/repo --files img1.png img2.png
+```
+
+- Copies anonymized screenshots into an isolated worktree on the orphan `ci-screenshots` branch, commits and pushes, prints pinned 40-char commit SHA `raw.githubusercontent.com` Markdown image tags, and prunes the temporary worktree.
+
 ---
 
 ## Cross-Repo Configuration Synchronization (`multi-repo-sync`)
