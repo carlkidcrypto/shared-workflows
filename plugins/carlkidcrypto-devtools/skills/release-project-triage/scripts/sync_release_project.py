@@ -12,6 +12,7 @@ import re
 import shutil
 import subprocess
 import sys
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from typing import Any, Dict, Iterable, List, Optional, Sequence, Set, Tuple
 
@@ -233,6 +234,7 @@ def resolve_release_tags(
     full_repo: str,
     from_tag: Optional[str],
     to_tag: Optional[str],
+    stable_only: bool = False,
 ) -> Tuple[str, str]:
     """Resolve (from_tag, to_ref) using GitHub Releases when omitted."""
     resolved_to = to_tag or "HEAD"
@@ -241,13 +243,24 @@ def resolve_release_tags(
 
     res = run_gh(
         gh_bin,
-        ["release", "list", "--repo", full_repo, "--limit", "10", "--json", "tagName"],
+        [
+            "release",
+            "list",
+            "--repo",
+            full_repo,
+            "--limit",
+            "30",
+            "--json",
+            "tagName,isPrerelease",
+        ],
     )
     if res.returncode != 0:
         raise RuntimeError(
             f"Failed to list releases for {full_repo}: {(res.stderr or '').strip()}"
         )
     releases = json.loads(res.stdout or "[]")
+    if stable_only:
+        releases = [r for r in releases if not r.get("isPrerelease", False)]
     tags = [r["tagName"] for r in releases if r.get("tagName")]
     if not tags:
         raise RuntimeError(
@@ -352,13 +365,35 @@ def list_open_repo_items(gh_bin: str, full_repo: str) -> List[int]:
     return sorted(numbers)
 
 
+def _list_projects_graphql_fallback(gh_bin: str) -> List[Dict[str, Any]]:
+    """Fallback to GraphQL viewer.projectsV2 when `gh project list` fails."""
+    res = run_gh(
+        gh_bin,
+        [
+            "api",
+            "graphql",
+            "-f",
+            "query=query { viewer { projectsV2(first: 50) { nodes { number title closed url } } } }",
+        ],
+    )
+    if res.returncode != 0:
+        return []
+    payload = json.loads(res.stdout or "{}")
+    nodes = (
+        payload.get("data", {}).get("viewer", {}).get("projectsV2", {}).get("nodes")
+        or []
+    )
+    return [n for n in nodes if isinstance(n, dict)]
+
+
 def discover_open_project(
     gh_bin: str,
     owner: str,
     repo_name: str,
     project_number: Optional[int],
+    allow_closed: bool = False,
 ) -> Tuple[Optional[Dict[str, Any]], str]:
-    """Resolve an open GitHub Project V2, returning (project_dict, error_message)."""
+    """Resolve a GitHub Project V2, returning (project_dict, error_message)."""
     if project_number is not None:
         res = run_gh(
             gh_bin,
@@ -373,10 +408,23 @@ def discover_open_project(
             ],
         )
         if res.returncode != 0:
-            return None, (res.stderr or res.stdout or "gh project view failed").strip()
-        proj = json.loads(res.stdout or "{}")
-        if proj.get("closed"):
-            return None, f"Project #{project_number} ({proj.get('title')}) is closed."
+            gql_projects = _list_projects_graphql_fallback(gh_bin)
+            matched = next(
+                (p for p in gql_projects if p.get("number") == project_number), None
+            )
+            if matched is None:
+                return (
+                    None,
+                    (res.stderr or res.stdout or "gh project view failed").strip(),
+                )
+            proj = matched
+        else:
+            proj = json.loads(res.stdout or "{}")
+        if proj.get("closed") and not allow_closed:
+            return (
+                None,
+                f"Project #{project_number} ({proj.get('title')}) is closed (pass --allow-closed to backfill).",
+            )
         return proj, ""
 
     res = run_gh(
@@ -384,11 +432,14 @@ def discover_open_project(
         ["project", "list", "--owner", owner, "--format", "json"],
     )
     if res.returncode != 0:
-        return None, (res.stderr or res.stdout or "gh project list failed").strip()
-    payload = json.loads(res.stdout or "{}")
-    projects = [
-        p for p in (payload.get("projects") or []) if not p.get("closed", False)
-    ]
+        all_projects = _list_projects_graphql_fallback(gh_bin)
+        if not all_projects:
+            return None, (res.stderr or res.stdout or "gh project list failed").strip()
+    else:
+        payload = json.loads(res.stdout or "{}")
+        all_projects = payload.get("projects") or []
+
+    projects = [p for p in all_projects if allow_closed or not p.get("closed", False)]
     if not projects:
         return None, f"No open GitHub Projects found for owner '{owner}'."
     if len(projects) == 1:
@@ -484,10 +535,12 @@ def sync_release_items(
     label_only: bool = False,
     project_only: bool = False,
     apply: bool = False,
+    stable_only: bool = False,
+    allow_closed: bool = False,
 ) -> Dict[str, Any]:
-    """Run release discovery, categorization/labeling, and open project sync."""
+    """Run release discovery, categorization/labeling, and project sync."""
     resolved_from, resolved_to = resolve_release_tags(
-        gh_bin, full_repo, from_tag, to_tag
+        gh_bin, full_repo, from_tag, to_tag, stable_only=stable_only
     )
     commits = fetch_compare_commits(gh_bin, full_repo, resolved_from, resolved_to)
     pr_nums, issue_nums = extract_numbers_from_commits(commits)
@@ -495,9 +548,19 @@ def sync_release_items(
     if include_open:
         all_nums |= set(list_open_repo_items(gh_bin, full_repo))
 
+    sorted_nums = sorted(all_nums)
     items: List[Dict[str, Any]] = []
-    for num in sorted(all_nums):
-        detail = fetch_item_details(gh_bin, full_repo, num)
+    if len(sorted_nums) > 1:
+        with ThreadPoolExecutor(max_workers=min(6, len(sorted_nums))) as pool:
+            fetched = list(
+                pool.map(
+                    lambda n: fetch_item_details(gh_bin, full_repo, n), sorted_nums
+                )
+            )
+    else:
+        fetched = [fetch_item_details(gh_bin, full_repo, n) for n in sorted_nums]
+
+    for detail in fetched:
         if detail is None:
             continue
         suggested = categorize_item(
@@ -547,7 +610,7 @@ def sync_release_items(
     if not label_only:
         repo_short = full_repo.split("/")[-1]
         project_info, project_error = discover_open_project(
-            gh_bin, owner, repo_short, project_number
+            gh_bin, owner, repo_short, project_number, allow_closed=allow_closed
         )
         if project_info is not None:
             proj_num = int(project_info["number"])
@@ -634,6 +697,16 @@ def format_report(result: Dict[str, Any]) -> str:
             f"#{item['number']:<6} {item['kind']:<6} {item['label_action']:<13} "
             f"{item['project_action']:<19} {add_str:<34} {item['title']}"
         )
+    added_cnt = sum(1 for i in items if i["project_action"] in ("added", "would-add"))
+    already_cnt = sum(1 for i in items if i["project_action"] == "already-in-project")
+    labeled_cnt = sum(
+        1 for i in items if i["label_action"] in ("labeled", "would-label")
+    )
+    lines.append("")
+    lines.append(
+        f"Summary: {len(items)} total | {added_cnt} project-add | "
+        f"{already_cnt} already-in-project | {labeled_cnt} labeled"
+    )
     return "\n".join(lines)
 
 
@@ -686,6 +759,16 @@ def parse_args(argv: Optional[Sequence[str]] = None) -> argparse.Namespace:
         help="Only add items to the GitHub Project (skip labeling).",
     )
     parser.add_argument(
+        "--stable-only",
+        action="store_true",
+        help="Skip prereleases when auto-resolving --from-tag from GitHub Releases.",
+    )
+    parser.add_argument(
+        "--allow-closed",
+        action="store_true",
+        help="Allow backfilling items into a closed GitHub Project V2.",
+    )
+    parser.add_argument(
         "--apply",
         action="store_true",
         help="Apply labels and add items to the project (default is dry-run).",
@@ -724,6 +807,8 @@ def main(argv: Optional[Sequence[str]] = None) -> int:
         label_only=args.label_only,
         project_only=args.project_only,
         apply=args.apply,
+        stable_only=args.stable_only,
+        allow_closed=args.allow_closed,
     )
 
     if args.json_output:
