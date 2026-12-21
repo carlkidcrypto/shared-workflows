@@ -490,3 +490,10 @@ jobs:
     - In downstream repositories that define a local `.github/workflows/verify_syntax.yml` wrapper, every workflow's `verify-syntax` job must call `uses: ./.github/workflows/verify_syntax.yml` rather than calling `carlkidcrypto/shared-workflows/.github/workflows/reusable_verify_syntax.yml` directly. Calling the reusable workflow directly bypasses repository-specific inputs (such as `run-shellcheck: false`) and can fail on pre-existing shellcheck notices in unrelated workflows.
 
 ---
+
+
+---
+
+## Prevent Duplicate `push` + `pull_request` Concurrency Cancellations
+
+Never list `feature/**` (or other PR branch globs) under `on.push.branches` in a workflow that also triggers `on.pull_request` with a branch-keyed concurrency group (`group: ${{ github.workflow }}-${{ github.event.pull_request.head.ref || github.ref_name }}`) and `cancel-in-progress: ${{ github.event_name == 'pull_request' }}`. Every push to a matching PR branch spawns a duplicate `push` run that is immediately cancelled by the `pull_request` run and remains attached to the PR as a red `[CANCELLED]` check. Restrict `on.push.branches` to `[main]` and let `on.pull_request` handle all PR builds.

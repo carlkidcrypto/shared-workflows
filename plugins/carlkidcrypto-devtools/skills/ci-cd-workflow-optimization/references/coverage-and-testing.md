@@ -393,3 +393,29 @@ For repositories shipping a Web Studio or browser-rendered GUI (such as `ezsnmp_
 - **Never Cheat on Failing Tests**: Fix the underlying bug or broken test properly. **NEVER** relax assertions, add `@pytest.mark.skip` / `GTEST_SKIP()`, weaken checks, or mock around real failures just to make CI green.
 - **Genuine Post-Edit Local Verification**: Always run the relevant local test suite (`pytest`, `ctest`, `meson test`, `npm test`, `go test`, `dotnet test`) and formatters (`black`, `prettier`, `clang-format`, `csharpier`) inside your worktree *after* your final edit and confirm all reported cases pass without skipped or relaxed assertions.
 - **Distinguish Infra Drops from Real Failures**: Before editing code for a failed CI run, inspect logs with `scripts/triage_ci_failures.py` (or `gh run view <run_id> --log-failed`). If a job failed with `conclusion == "cancelled"` and empty steps or `runner_id == 0`, treat it as a runner infra drop and rerun only failed jobs (`--rerun-infra-drops` / `gh api .../rerun-failed-jobs -X POST`) rather than touching tests.
+
+
+---
+
+## Compile-Time AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) Playbook
+
+Compile-time sanitizers complement Valgrind by catching stack/global buffer overflows, use-after-return/scope, and C++ undefined behavior at ~2x overhead across Linux, macOS, and Windows.
+
+- **Standard Meson Configuration**:
+  ```bash
+  meson setup build-asan <source_dir> \
+    -Db_sanitize=address,undefined \
+    -Db_coverage=false \
+    -Dbuildtype=debugoptimized
+  ninja -C build-asan
+  ASAN_OPTIONS="detect_leaks=1:strict_string_checks=1:detect_stack_use_after_return=1:halt_on_error=1:abort_on_error=0" \
+  UBSAN_OPTIONS="print_stacktrace=1:halt_on_error=1" \
+  LSAN_OPTIONS="suppressions=<repo>/cpp_tests/lsan.supp" \
+  meson test -C build-asan --print-errorlogs
+  ```
+- **Guard Allocator-Interposition Shims**: Any C++ test binary that overrides `calloc()` or `strdup()` (e.g. `test_helpers_branches_shim`) conflicts with ASan's own allocator interceptors. Guard it in `meson.build` with `if get_option('b_sanitize') == 'none'`.
+- **Opt-In Python C++ Extension Sanitizers (`*_SANITIZERS` / `*_ENABLE_ASAN`)**:
+  - Linux GCC/Clang: append `-fsanitize=<list> -fno-omit-frame-pointer -g` plus `-shared-libasan` (compile + link) so `LD_PRELOAD=$(gcc -print-file-name=libasan.so) ASAN_OPTIONS=detect_leaks=0 pytest` works cleanly with stock CPython.
+  - macOS Clang: append `-fsanitize=<list> -fno-omit-frame-pointer -g`.
+  - Windows MSVC: append `/fsanitize=address /Zi` when `address` is requested.
+- **Pimpl / RAII Constructor-Throw Cleanup Rule**: Never place C resource cleanup (`sqlite3_finalize`/`sqlite3_close`, `PQfinish`) exclusively in the outer class destructor (`~SqliteSink()`, `~PsqlSink()`). If the constructor throws after acquiring a handle, C++ stack unwinding destroys `m_impl` without invoking the outer destructor. Always release owned C handles inside `Impl::~Impl()`.

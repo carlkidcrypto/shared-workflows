@@ -199,3 +199,21 @@ Always leave the worktree clean before staging (`git add <file1> <file2>`) and p
 ## 6. Consolidated Agent Personas & Repository Skills
 
 - [repo-skills-and-personas.md](references/repo-skills-and-personas.md) — Canonical rules for `the_scribe.md` (`../../agents/the_scribe.md`), `pull-request-guide`, `sphinx-docs`, `python-testing`, and `cpp-testing` shared across all `carlkidcrypto` repositories.
+
+
+---
+
+## Windows 11 + WSL2 `gh` Expiring Tokens & Job Log Inspection
+
+- **Always Use a Login Shell (`bash -l` / `bash -lc`) for `gh` in WSL2**: When `gh` uses an expiring refreshable OAuth token stored in `~/.config/gh/hosts.yml`, non-login `wsl -d Ubuntu-24.04 -- gh ...` can fail with `The token in default is invalid`. Always invoke `gh` and git-push helper scripts via `wsl -d Ubuntu-24.04 -- bash -l <script>`.
+- **Clean Token Scope Refresh & Git Credential Helper**: When switching from a non-expiring token to an expiring token or adding scopes (e.g. `-s project`), log out first so `gh` does not leave a stale default entry, then re-register the git credential helper:
+  ```bash
+  gh auth logout -h github.com -u <user>
+  gh auth login -h github.com -s project
+  gh auth setup-git
+  ```
+- **Inspecting Finished Job Logs on In-Progress Runs (`gh` v2.102+)**: `gh run view --job <id> --log` returns empty while sibling matrix jobs are still running. Fetch finished job logs immediately with:
+  ```bash
+  gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<job_id>/logs
+  ```
+  (`--allow-escape-sequences` is required on `gh` v2.102+ because raw Actions logs contain ANSI escape codes.)
