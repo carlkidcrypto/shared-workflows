@@ -114,6 +114,8 @@ Manual equivalent sequence:
    ```bash
    black --check .
    ```
+   - **Default Line Length (`88`)**: Always run `black` with its default line length (`88`, matching `reusable_python_black.yml`'s `black --check .`) unless a repository's `pyproject.toml` explicitly overrides `line-length`. Passing `--line-length 100` locally causes CI `black` failures.
+   - **WSL2 Non-Interactive `git push` with `~/.local/bin/gh`**: When `GIT_TERMINAL_PROMPT=0` triggers `fatal: could not read Username for 'https://github.com': terminal prompts disabled` after installing or upgrading `gh` in `~/.local/bin/gh`, pass `-c "credential.helper=!$HOME/.local/bin/gh auth git-credential"` to `git push` (or re-run `gh auth setup-git`).
 2. **C/C++ formatting**:
    ```bash
    clang-format -n -Werror <cpp-and-header-files>
@@ -201,3 +203,20 @@ Always leave the worktree clean before staging (`git add <file1> <file2>`) and p
 
 - [repo-skills-and-personas.md](references/repo-skills-and-personas.md) — Canonical rules for `the_scribe.md` (`../../agents/the_scribe.md`), `pull-request-guide`, `sphinx-docs`, `python-testing`, and `cpp-testing` shared across all `carlkidcrypto` repositories.
 - **Subagent Tool Capabilities**: `The Scribe` is read-only (no shell or file-write tools) — use it for doc audits and drafting, and invoke a write-enabled `self` subagent when a documentation or blog workflow requires `git worktree`, `sphinx-build -W`, `git push`, and `gh pr create`.
+
+---
+
+## Windows 11 + WSL2 `gh` Expiring Tokens & Job Log Inspection
+
+- **Always Use a Login Shell (`bash -l` / `bash -lc`) for `gh` in WSL2**: When `gh` uses an expiring refreshable OAuth token stored in `~/.config/gh/hosts.yml`, non-login `wsl -d Ubuntu-24.04 -- gh ...` can fail with `The token in default is invalid`. Always invoke `gh` and git-push helper scripts via `wsl -d Ubuntu-24.04 -- bash -l <script>`.
+- **Clean Token Scope Refresh & Git Credential Helper**: When switching from a non-expiring token to an expiring token or adding scopes (e.g. `-s project`), log out first so `gh` does not leave a stale default entry, then re-register the git credential helper:
+  ```bash
+  gh auth logout -h github.com -u <user>
+  gh auth login -h github.com -s project
+  gh auth setup-git
+  ```
+- **Inspecting Finished Job Logs on In-Progress Runs (`gh` v2.102+)**: `gh run view --job <id> --log` returns empty while sibling matrix jobs are still running. Fetch finished job logs immediately with:
+  ```bash
+  gh api --allow-escape-sequences repos/<owner>/<repo>/actions/jobs/<job_id>/logs
+  ```
+  (`--allow-escape-sequences` is required on `gh` v2.102+ because raw Actions logs contain ANSI escape codes.)

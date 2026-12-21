@@ -320,6 +320,10 @@ Configure root `.sonarcloud.properties` to exclude **only** generated, vendored,
    sonar.cpd.exclusions=docs/**,sphinx_docs_build/**,.github/**,third_party/**,**/*_wrap.*,build/**,dist/**,coverage/**
    ```
 
+> [!WARNING]
+> **SonarQube Cloud Automatic Analysis Key Allowlist**: Never place scanner-only keys such as `sonar.python.version` inside `.sonarcloud.properties` on repositories using **Automatic Analysis**. Unsupported keys cause Automatic Analysis to silently pause on subsequent commits and PRs. Stick to Automatic-Analysis-supported keys (`sonar.exclusions`, `sonar.cpd.exclusions`, `sonar.sources`, `sonar.tests`, `sonar.coverage.exclusions`).
+> - **Liveness Check**: If SonarCloud stops posting PR checks, inspect `https://sonarcloud.io/api/components/show?component=carlkidcrypto_<repo>` (`analysisDate`) and `https://sonarcloud.io/api/project_pull_requests/list?project=carlkidcrypto_<repo>` to confirm Automatic Analysis is still running.
+
 #### B. Structural Code Deduplication (C++ / Python)
 - **Shared Structs & Data Models**:
   - Never duplicate struct definitions (e.g. `SnmpRecord`, `MetricsPayload`, `LogEntry`) across multiple `.cpp` or `.hpp` files.
@@ -467,3 +471,21 @@ Before handing off the pull request to the maintainer, verify every step in this
 ## References
 
 - [references/docker-security-hardening.md](references/docker-security-hardening.md) — Verified remediations for SonarCloud Docker supply-chain rules (`docker:S8482`, `S8541`, `S8543`, `S8544`, `S6505`, `S6506`), official `node:<major>-slim` base images, pinned multi-stage `ghcr.io/astral-sh/uv`, and universal hashed `docker/requirements.txt`.
+
+
+---
+
+## Additional High-Signal Remediation Patterns
+
+### Zero New Duplication on Pre-Existing Copy-Pasted Test Fixtures (`new_duplicated_lines_density`)
+- SonarCloud counts **any added or modified line inside a pre-existing duplicated block** as a `new_duplicated_line`. Even adding a single `**_DEFAULTS,` unpack line inside 10 pre-existing copy-pasted fixture dicts can fail the 3% new-code duplication gate.
+- **Fix**: Leave the pre-existing fixture dicts untouched and apply new default keys in a single loop at the bottom of the test module:
+  ```python
+  for _fixture in (*DATA_OUT_1, DATA_OUT_2, ...):
+      _fixture.update(_DEFAULT_FIELDS)
+  ```
+  This keeps `new_duplicated_lines_density` at `0.0%`.
+
+### `pythonsecurity:S8707` (CLI Path Traversal Taint-Breaking)
+- **GitHub Actions `GITHUB_OUTPUT`**: Make `--github-output` a boolean `action="store_true"` flag that reads `os.environ.get("GITHUB_OUTPUT")` directly instead of accepting an arbitrary CLI file path.
+- **CLI File/Glob Filters**: Enumerate workspace files with a constant pattern (`base_dir.rglob("*.xml")`) and filter validated relative POSIX paths in memory via `fnmatch` instead of passing `sys.argv` strings directly into `glob.glob()`.
