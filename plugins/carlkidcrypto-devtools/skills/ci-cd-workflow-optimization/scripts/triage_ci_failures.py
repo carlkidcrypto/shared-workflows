@@ -27,6 +27,11 @@ FAILING_CONCLUSIONS = {
     "action_required",
 }
 RUN_ID_URL_RE = re.compile(r"/actions/runs/(\d+)")
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+POST_CLEANUP_RE = re.compile(
+    r"(##\[group\]Post\s|Post job cleanup|Post Checkout|Post Set up|Cleaning up orphan processes)",
+    re.IGNORECASE,
+)
 
 
 def is_infra_drop(job: Dict[str, Any]) -> bool:
@@ -49,6 +54,53 @@ def fetch_run_jobs(
     if not isinstance(data, dict):
         return []
     return data.get("jobs", [])
+
+
+def strip_post_job_noise(lines: List[str]) -> List[str]:
+    """Strip ANSI escape sequences and truncate at Post-job cleanup noise."""
+    cleaned: List[str] = []
+    for raw_line in lines:
+        line = ANSI_RE.sub("", raw_line).rstrip()
+        if POST_CLEANUP_RE.search(line):
+            break
+        cleaned.append(line)
+    return cleaned
+
+
+def fetch_job_logs(
+    gh_bin: str,
+    owner: str,
+    repo: str,
+    job_id: int,
+    max_log_lines: int,
+) -> Dict[str, Any]:
+    """Fetch logs for a single job via REST API with --allow-escape-sequences."""
+    if max_log_lines <= 0:
+        return {"lines": [], "truncated": False, "error": None, "source": "job_api"}
+    res = run_gh(
+        gh_bin,
+        [
+            "api",
+            "--allow-escape-sequences",
+            f"repos/{owner}/{repo}/actions/jobs/{job_id}/logs",
+        ],
+    )
+    if res.returncode != 0:
+        return {
+            "lines": [],
+            "truncated": False,
+            "error": res.stderr.strip() or f"gh api job logs exited {res.returncode}",
+            "source": "job_api",
+        }
+    cleaned = strip_post_job_noise(res.stdout.splitlines())
+    truncated = len(cleaned) > max_log_lines
+    tail_lines = cleaned[-max_log_lines:] if truncated else cleaned
+    return {
+        "lines": tail_lines,
+        "truncated": truncated,
+        "error": None,
+        "source": "job_api",
+    }
 
 
 def fetch_failed_logs(
@@ -206,6 +258,14 @@ def triage_run(
     logs = {"lines": [], "truncated": False, "error": None}
     if failed_jobs or (not infra_drops and max_log_lines > 0):
         logs = fetch_failed_logs(gh_bin, full_repo, run_id, max_log_lines)
+        if not logs["lines"] and failed_jobs and max_log_lines > 0:
+            first_job_id = failed_jobs[0].get("id")
+            if first_job_id is not None:
+                fallback = fetch_job_logs(
+                    gh_bin, owner, repo, int(first_job_id), max_log_lines
+                )
+                if fallback["lines"]:
+                    logs = fallback
 
     return {
         "run_id": run_id,
@@ -248,6 +308,11 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Specific workflow run ID to triage.",
     )
     parser.add_argument(
+        "--job-id",
+        type=int,
+        help="Specific Actions job ID to fetch cleaned failure logs for (uses --allow-escape-sequences).",
+    )
+    parser.add_argument(
         "--rerun-infra-drops",
         action="store_true",
         help="Rerun failed jobs for runs containing runner infrastructure drops.",
@@ -287,6 +352,24 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
         return 2
     owner, repo = split_repo(full_repo, args.owner)
+
+    if args.job_id:
+        job_logs = fetch_job_logs(gh_bin, owner, repo, args.job_id, args.max_log_lines)
+        if args.json_output:
+            print(
+                json.dumps(
+                    {"repo": full_repo, "job_id": args.job_id, "logs": job_logs},
+                    indent=2,
+                )
+            )
+            return 0 if not job_logs["error"] else 1
+        print(f"=== Job Logs: {full_repo} (job #{args.job_id}) ===")
+        if job_logs["error"]:
+            print(f"Error: {job_logs['error']}", file=sys.stderr)
+            return 1
+        for line in job_logs["lines"]:
+            print(line)
+        return 0
 
     if args.run_id:
         run_obj = run_gh_json(

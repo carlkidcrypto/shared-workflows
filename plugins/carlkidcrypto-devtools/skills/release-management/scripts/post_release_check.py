@@ -24,6 +24,12 @@ from typing import Any, Dict, List, Optional
 DEFAULT_OWNER = "carlkidcrypto"
 REPO_RE = re.compile(r"^[A-Za-z0-9._-]+/[A-Za-z0-9._-]+$")
 TAG_RE = re.compile(r"^[A-Za-z0-9._+\-/]+$")
+ANSI_RE = re.compile(r"\x1b\[[0-9;]*[A-Za-z]")
+POST_CLEANUP_RE = re.compile(
+    r"(##\[group\]Post\s|Post job cleanup|Post Checkout|Post Set up|Cleaning up orphan processes)",
+    re.IGNORECASE,
+)
+FAILING_CONCLUSIONS = {"failure", "cancelled", "timed_out", "startup_failure"}
 
 REPO_REGISTRY_MAP: Dict[str, Dict[str, str]] = {
     "ezsnmp": {"pypi": "ezsnmp"},
@@ -72,7 +78,14 @@ def default_workspace_root() -> Path:
 
 def resolve_gh() -> str:
     """Locate GitHub CLI binary."""
-    for candidate in (shutil.which("gh"), "/opt/homebrew/bin/gh", "/usr/local/bin/gh"):
+    for candidate in (
+        os.environ.get("GH_BIN"),
+        str(Path.home() / ".local" / "bin" / "gh"),
+        shutil.which("gh"),
+        "/opt/homebrew/bin/gh",
+        "/usr/local/bin/gh",
+        "/usr/bin/gh",
+    ):
         if candidate and Path(candidate).is_file():
             return candidate
     raise RuntimeError("gh CLI not found in PATH")
@@ -149,15 +162,85 @@ def get_release_assets(gh_bin: str, full_repo: str, tag: str) -> List[str]:
     return [a.get("name", "") for a in data.get("assets") or []]
 
 
-def check_live_registries(repo_name: str) -> Dict[str, Any]:
+def get_run_jobs(gh_bin: str, full_repo: str, run_id: int) -> List[Dict[str, Any]]:
+    """Return per-job status and failed steps for a workflow run."""
+    safe_repo = validate_repo(full_repo)
+    res = subprocess.run(
+        [
+            gh_bin,
+            "api",
+            f"repos/{safe_repo}/actions/runs/{run_id}/jobs?per_page=100",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0 or not res.stdout.strip():
+        return []
+    jobs = json.loads(res.stdout).get("jobs", [])
+    summaries: List[Dict[str, Any]] = []
+    for job in jobs:
+        failed_steps = [
+            s.get("name")
+            for s in (job.get("steps") or [])
+            if s.get("conclusion") in FAILING_CONCLUSIONS
+        ]
+        summaries.append(
+            {
+                "id": job.get("id"),
+                "name": job.get("name"),
+                "status": job.get("status"),
+                "conclusion": job.get("conclusion"),
+                "failed_steps": failed_steps,
+            }
+        )
+    return summaries
+
+
+def fetch_failed_job_tail(
+    gh_bin: str, full_repo: str, job_id: int, max_lines: int = 20
+) -> List[str]:
+    """Fetch stripped tail log lines for a failed Actions job using --allow-escape-sequences."""
+    if max_lines <= 0:
+        return []
+    safe_repo = validate_repo(full_repo)
+    res = subprocess.run(
+        [
+            gh_bin,
+            "api",
+            "--allow-escape-sequences",
+            f"repos/{safe_repo}/actions/jobs/{job_id}/logs",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    if res.returncode != 0 or not res.stdout:
+        return []
+    cleaned: List[str] = []
+    for raw_line in res.stdout.splitlines():
+        line = ANSI_RE.sub("", raw_line).rstrip()
+        if POST_CLEANUP_RE.search(line):
+            break
+        if line:
+            cleaned.append(line)
+    return cleaned[-max_lines:]
+
+
+def check_live_registries(repo_name: str, tag: Optional[str] = None) -> Dict[str, Any]:
     """Query live PyPI, npm, and NuGet versions for known ecosystem packages."""
     spec = REPO_REGISTRY_MAP.get(repo_name, {})
     results: Dict[str, Any] = {}
+    target_version = tag.lstrip("v") if tag else None
     if "pypi" in spec:
         pypi_data = curl_json(f"https://pypi.org/pypi/{spec['pypi']}/json")
         results["pypi"] = (
             pypi_data.get("info", {}).get("version") if pypi_data else None
         )
+        if target_version is not None:
+            releases = (pypi_data or {}).get("releases") or {}
+            tag_files = releases.get(target_version)
+            results["pypi_tag_files"] = (
+                len(tag_files) if isinstance(tag_files, list) else 0
+            )
     if "npm" in spec:
         npm_tags = curl_json(
             f"https://registry.npmjs.org/-/package/{spec['npm']}/dist-tags"
@@ -171,6 +254,49 @@ def check_live_registries(repo_name: str) -> Dict[str, Any]:
         versions = nuget_data.get("versions", []) if nuget_data else []
         results["nuget_latest"] = versions[-1] if versions else None
     return results
+
+
+def verify_release_notes_conformance(
+    workspace_root: Path, full_repo: str, tag: str
+) -> Dict[str, Any]:
+    """Run audit_release_notes.py against `full_repo` @ `tag` to confirm release-notes conformance."""
+    safe_repo = validate_repo(full_repo)
+    safe_tag = validate_tag(tag)
+    candidates = [
+        Path(__file__).resolve().parents[2]
+        / "repo-fleet-ops"
+        / "scripts"
+        / "audit_release_notes.py",
+        workspace_root
+        / "shared-workflows"
+        / "plugins"
+        / "carlkidcrypto-devtools"
+        / "skills"
+        / "repo-fleet-ops"
+        / "scripts"
+        / "audit_release_notes.py",
+    ]
+    audit_script = next((p for p in candidates if p.is_file()), None)
+    if audit_script is None:
+        return {"ok": False, "error": "audit_release_notes.py not found"}
+    res = subprocess.run(
+        [
+            sys.executable,
+            str(audit_script),
+            "--repo",
+            safe_repo,
+            "--tag",
+            safe_tag,
+            "--json",
+        ],
+        capture_output=True,
+        text=True,
+    )
+    return {
+        "ok": res.returncode == 0,
+        "stdout": res.stdout.strip(),
+        "stderr": res.stderr.strip(),
+    }
 
 
 def update_release_notes(
@@ -237,6 +363,22 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Run shared-workflows/scripts/generate_release_notes.py --publish for the tag.",
     )
     parser.add_argument(
+        "--verify-notes",
+        action="store_true",
+        help="Run audit_release_notes.py conformance check against the published release.",
+    )
+    parser.add_argument(
+        "--max-log-lines",
+        type=int,
+        default=20,
+        help="Maximum cleaned error tail lines for failed release jobs (default: 20; 0 disables).",
+    )
+    parser.add_argument(
+        "--no-job-details",
+        action="store_true",
+        help="Skip per-job breakdown and failed-job log fetching for release workflow runs.",
+    )
+    parser.add_argument(
         "--workspace-root",
         type=Path,
         default=default_workspace_root(),
@@ -264,20 +406,47 @@ def main(argv: Optional[List[str]] = None) -> int:
     repo_name = full_repo.split("/", 1)[1]
     gh_bin = resolve_gh()
 
+    workspace_root = args.workspace_root.expanduser().resolve()
     notes_result = None
+    notes_audit = None
     if args.update_notes:
         notes_result = update_release_notes(
-            args.workspace_root.expanduser().resolve(), full_repo, repo_name, safe_tag
+            workspace_root, full_repo, repo_name, safe_tag
+        )
+    if (notes_result and notes_result.get("ok")) or args.verify_notes:
+        notes_audit = verify_release_notes_conformance(
+            workspace_root, full_repo, safe_tag
         )
 
     runs = get_release_workflow_runs(gh_bin, full_repo, safe_tag)
+    if not args.no_job_details:
+        for run in runs:
+            run_id = run.get("databaseId")
+            if not run_id:
+                continue
+            jobs = get_run_jobs(gh_bin, full_repo, int(run_id))
+            for job in jobs:
+                if (
+                    job.get("conclusion") in FAILING_CONCLUSIONS
+                    and job.get("id")
+                    and args.max_log_lines > 0
+                ):
+                    job["log_tail"] = fetch_failed_job_tail(
+                        gh_bin,
+                        full_repo,
+                        int(job["id"]),
+                        max_lines=args.max_log_lines,
+                    )
+            run["jobs"] = jobs
+
     assets = get_release_assets(gh_bin, full_repo, safe_tag)
-    registries = check_live_registries(repo_name)
+    registries = check_live_registries(repo_name, tag=safe_tag)
 
     payload: Dict[str, Any] = {
         "repo": full_repo,
         "tag": safe_tag,
         "notes_update": notes_result,
+        "notes_audit": notes_audit,
         "workflow_runs": runs,
         "release_assets": assets,
         "registries": registries,
@@ -296,16 +465,37 @@ def main(argv: Optional[List[str]] = None) -> int:
                     else ""
                 )
             )
+        if notes_audit is not None:
+            print(
+                f"Release notes audit: {'OK' if notes_audit['ok'] else 'FAILED'}"
+                + (
+                    f" ({notes_audit.get('error') or notes_audit.get('stderr')})"
+                    if not notes_audit["ok"]
+                    else ""
+                )
+            )
         print(f"\nRelease Workflows ({len(runs)}):")
         for r in runs:
             state = r.get("conclusion") or r.get("status")
             print(f"  - {r.get('workflowName')}: {state} ({r.get('url')})")
+            for job in r.get("jobs") or []:
+                jstate = job.get("conclusion") or job.get("status")
+                steps = (
+                    f" [failed steps: {', '.join(job['failed_steps'])}]"
+                    if job.get("failed_steps")
+                    else ""
+                )
+                print(f"      * {job.get('name')}: {jstate}{steps}")
+                for line in job.get("log_tail") or []:
+                    print(f"          {line}")
         print(
             f"\nRelease Assets ({len(assets)}): {', '.join(assets) if assets else '(none)'}"
         )
         print(f"Live Registries: {json.dumps(registries)}")
 
     if notes_result is not None and not notes_result["ok"]:
+        return 1
+    if notes_audit is not None and not notes_audit["ok"]:
         return 1
     return 0
 
