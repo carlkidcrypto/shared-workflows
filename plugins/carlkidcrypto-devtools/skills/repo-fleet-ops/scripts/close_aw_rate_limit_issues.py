@@ -42,9 +42,23 @@ EXCLUDED_TITLE_MARKERS = (
     "activation failed",
 )
 RUN_ID_RE = re.compile(r"https://github\.com/[^/\s]+/[^/\s]+/actions/runs/(\d+)")
-ENGINE_HTTP_429_RE = re.compile(
-    r"engine http error codes:[ \t]*[^\r\n]*\b429\b", re.IGNORECASE
-)
+
+
+def _has_engine_http_429(text: str) -> bool:
+    """Return True if any line reports HTTP 429 in Engine HTTP error codes."""
+    for line in (text or "").splitlines():
+        low = line.lower()
+        idx = low.find("engine http error codes:")
+        if idx != -1:
+            codes_part = low[idx + len("engine http error codes:") :]
+            tokens = [
+                tok.strip(" ,;[]()") for tok in codes_part.replace(",", " ").split()
+            ]
+            if "429" in tokens:
+                return True
+    return False
+
+
 LOG_429_MARKERS = (
     "ai_credits_rate_limit_error",
     "errorcodes=[429]",
@@ -84,7 +98,16 @@ def find_gh() -> str:
 
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
-_UNSAFE_FLAGS = frozenset({"--upload-pack", "--receive-pack", "--exec"})
+_UNSAFE_FLAGS = frozenset(
+    {
+        "--upload-pack",
+        "--receive-pack",
+        "--exec",
+        "--config",
+        "--ext-diff",
+        "--hostname",
+    }
+)
 
 
 def _validate_cmd_arg(arg: str) -> str:
@@ -109,7 +132,13 @@ def run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:
 def resolve_repos(owner: str, repos: Optional[List[str]]) -> List[str]:
     """Resolve CLI repo arguments into `owner/repo` strings."""
     targets = repos if repos else DEFAULT_REPOS
-    return [r if "/" in r else f"{owner}/{r}" for r in targets]
+    validated = []
+    for r in targets:
+        slug = r if "/" in r else f"{owner}/{r}"
+        if not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", slug):
+            raise ValueError(f"Invalid repository slug: {slug!r}")
+        validated.append(slug)
+    return validated
 
 
 def is_excluded_aw_issue(title: str) -> bool:
@@ -151,7 +180,7 @@ def is_copilot_429_issue(issue: Dict[str, Any]) -> bool:
     # (often paired with "<!-- gh-aw-threat-engine-error -->" and
     # "Failure classification: request_rejection" / "failure_cause: request_rejection")
     # with "Engine HTTP error codes: 429" (Last engine error type: unknown).
-    return bool(ENGINE_HTTP_429_RE.search(body)) and (
+    return _has_engine_http_429(body) and (
         "had a request rejected" in title.lower()
         or "failure_cause: request_rejection" in lowered_body
         or "failure classification: request_rejection" in lowered_body
@@ -207,7 +236,7 @@ def extract_run_id(body: str) -> Optional[str]:
 def has_structured_429_metadata(body: str) -> bool:
     """Return True if the gh-aw issue body carries verified HTTP 429 runtime evidence."""
     lowered = (body or "").lower()
-    return bool(ENGINE_HTTP_429_RE.search(body or "")) and (
+    return _has_engine_http_429(body or "") and (
         "gh-aw-failure-issue: true" in lowered
         or "gh-aw-workflow-id:" in lowered
         or "failure_cause: request_rejection" in lowered

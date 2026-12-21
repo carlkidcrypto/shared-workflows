@@ -126,14 +126,22 @@ def get_all_releases(repo: str = DEFAULT_REPO) -> list[dict[str, Any]]:
 def clean_title(title: str) -> str:
     """Clean PR and commit titles, removing PR numbers and release noise."""
     t = title.strip()
-    t = re.sub(
-        r"[ \t]+by[ \t]+@[\w-]+(?:[ \t]+in[ \t]+https://github\.com/\S+)?",
-        "",
-        t,
-        flags=re.IGNORECASE,
-    )
-    t = re.sub(r"[ \t]*\([ \t]*#\d+[ \t]*\)[ \t]*$", "", t)
-    t = re.sub(r"[ \t]+#\d+\b", "", t)
+    by_idx = t.lower().find(" by @")
+    if by_idx != -1:
+        t = t[:by_idx].rstrip()
+    while t.endswith(")"):
+        open_idx = t.rfind("(")
+        if open_idx == -1:
+            break
+        inner = t[open_idx + 1 : -1].strip()
+        if inner.startswith("#") and inner[1:].isdigit():
+            t = t[:open_idx].rstrip()
+        else:
+            break
+    parts = [
+        tok for tok in t.split(" ") if not (tok.startswith("#") and tok[1:].isdigit())
+    ]
+    t = " ".join(parts).strip()
     t = re.sub(
         r"^[\U00010000-\U0010ffff\u2600-\u27bf\u2b50\ufe0f\s]+",
         "",
@@ -391,16 +399,36 @@ def categorize_item(
 
 def parse_semver(tag: str) -> tuple[int, int, int, int, str] | None:
     """Parse a version tag into (major, minor, patch, is_stable, prerelease_suffix)."""
-    m = re.match(
-        r"^v?(\d+)(?:\.(\d+))?(?:\.(\d+))?(?:[.-]?([a-zA-Z0-9][a-zA-Z0-9._-]*))?$",
-        tag,
-    )
-    if not m:
+    raw = tag[1:] if tag.startswith("v") else tag
+    if not raw or not raw[0].isdigit():
         return None
-    major = int(m.group(1))
-    minor = int(m.group(2) or 0)
-    patch = int(m.group(3) or 0)
-    suffix = m.group(4) or ""
+    nums: list[int] = []
+    pos = 0
+    n = len(raw)
+    while len(nums) < 3 and pos < n and raw[pos].isdigit():
+        start = pos
+        while pos < n and raw[pos].isdigit():
+            pos += 1
+        nums.append(int(raw[start:pos]))
+        if (
+            pos < n
+            and raw[pos] == "."
+            and len(nums) < 3
+            and pos + 1 < n
+            and raw[pos + 1].isdigit()
+        ):
+            pos += 1
+        else:
+            break
+    suffix = raw[pos:].lstrip(".-")
+    if suffix and any(
+        ch not in "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789._-"
+        for ch in suffix
+    ):
+        return None
+    major = nums[0]
+    minor = nums[1] if len(nums) > 1 else 0
+    patch = nums[2] if len(nums) > 2 else 0
     is_stable = 1 if not suffix else 0
     return (major, minor, patch, is_stable, suffix)
 
@@ -519,28 +547,37 @@ def parse_existing_prs(
 
     for line in raw_body.splitlines():
         line = line.strip()
-        m = re.match(
-            r"^\*[ \t]*(?:[^\w\s\[\(]+[ \t]*)?([^\r\n]+?)[ \t]+by[ \t]+@\S+[ \t]+in[ \t]+https://github\.com/[^/\s]+/[^/\s]+/pull/(\d+)",
-            line,
-        )
-        if m:
-            title, pr_num = m.group(1), m.group(2)
-            if pr_num not in seen:
-                seen.add(pr_num)
-                matched_files: list[str] = []
-                for _, cdata in git_commits.items():
-                    if (
-                        f"(#{pr_num})" in cdata["title"]
-                        or f"#{pr_num}" in cdata["title"]
-                    ):
-                        matched_files.extend(cdata["files"])
-                prs.append(
-                    {
-                        "title": title,
-                        "pr": pr_num,
-                        "files": list(set(matched_files)),
-                    }
-                )
+        if not line.startswith("*"):
+            continue
+        marker = " in https://github.com/"
+        marker_idx = line.find(marker)
+        if marker_idx == -1:
+            continue
+        url_tail = line[marker_idx + len(marker) :].split()[0]
+        url_parts = url_tail.split("/")
+        if len(url_parts) < 4 or url_parts[2] != "pull" or not url_parts[3].isdigit():
+            continue
+        pr_num = url_parts[3]
+        prefix = line[1:marker_idx].strip()
+        by_idx = prefix.rfind(" by @")
+        if by_idx == -1:
+            continue
+        title = prefix[:by_idx].strip()
+        if not title:
+            continue
+        if pr_num not in seen:
+            seen.add(pr_num)
+            matched_files: list[str] = []
+            for _, cdata in git_commits.items():
+                if f"(#{pr_num})" in cdata["title"] or f"#{pr_num}" in cdata["title"]:
+                    matched_files.extend(cdata["files"])
+            prs.append(
+                {
+                    "title": title,
+                    "pr": pr_num,
+                    "files": list(set(matched_files)),
+                }
+            )
 
     return prs, seen
 
@@ -1230,6 +1267,12 @@ def main() -> int:
     )
 
     args = parser.parse_args()
+    if args.repo and not re.fullmatch(r"[A-Za-z0-9._-]+/[A-Za-z0-9._-]+", args.repo):
+        raise ValueError(f"Invalid repository slug: {args.repo!r}")
+    if args.tag and (
+        args.tag.startswith("-") or not re.fullmatch(r"[A-Za-z0-9._/-]+", args.tag)
+    ):
+        raise ValueError(f"Invalid tag: {args.tag!r}")
 
     ensure_git_tags()
     git_tags = get_git_tags()

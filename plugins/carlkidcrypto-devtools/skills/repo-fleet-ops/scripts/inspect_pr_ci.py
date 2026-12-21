@@ -16,7 +16,16 @@ _JOB_ID_RE = re.compile(r"/job/(\d+)")
 
 
 _CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
-_UNSAFE_FLAGS = frozenset({"--upload-pack", "--receive-pack", "--exec"})
+_UNSAFE_FLAGS = frozenset(
+    {
+        "--upload-pack",
+        "--receive-pack",
+        "--exec",
+        "--config",
+        "--ext-diff",
+        "--hostname",
+    }
+)
 
 
 def _validate_cmd_arg(arg: str) -> str:
