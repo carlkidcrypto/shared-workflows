@@ -123,6 +123,7 @@ Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight
 - `scripts/post_release_check.py` — Verifies `release`-event workflow runs, live PyPI/npm/NuGet/GitHub Release assets, and optionally backfills release notes (`--repo`, `--tag`, `--update-notes`, `--json`).
 - `scripts/calsemver_release_helper.py` — Parses/normalizes CalSemVer versions across PEP 440, SemVer 2.0.0, and Sphinx tags, and discovers local Sphinx Python 3.13/3.14 venvs.
 - `scripts/update_local_desktop.sh` — Non-editable local desktop app install & smoke test (`--source-dir`, `--python`, `--ezsnmp-spec`).
+- `scripts/update_pypi_requirement_hashes.py` — Zero-dependency PyPI SHA-256 hash updater for `--require-hashes` files (`--requirements`, `--pkg name==ver`, `--require-wheel cp314 --require-wheel manylinux`, `--dry-run`, `--json`).
 
 ## Dependency-Ordered Fleet Releases & Pre-Publish Gates
 

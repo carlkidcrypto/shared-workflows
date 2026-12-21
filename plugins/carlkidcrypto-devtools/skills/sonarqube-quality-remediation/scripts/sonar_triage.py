@@ -8,13 +8,15 @@ Uses ``SONAR_TOKEN`` from the environment when set (HTTP Basic auth).
 
 import argparse
 import base64
+import fnmatch
 import json
 import os
 import sys
 import urllib.error
 import urllib.parse
 import urllib.request
-from typing import Any, Dict, List, Optional
+from pathlib import Path
+from typing import Any, Callable, Dict, List, Optional
 
 SONARCLOUD_BASE_URL = "https://sonarcloud.io"
 DEFAULT_METRIC_KEYS = (
@@ -211,6 +213,109 @@ def collect_triage_data(
     }
 
 
+def load_sonar_exclusions(repo_dir: Path) -> List[str]:
+    """Parse `sonar.exclusions` comma-separated globs from `.sonarcloud.properties`."""
+    props = repo_dir / ".sonarcloud.properties"
+    if not props.is_file():
+        return []
+    globs: List[str] = []
+    for line in props.read_text(encoding="utf-8").splitlines():
+        stripped = line.strip()
+        if stripped.startswith("#") or not stripped.startswith("sonar.exclusions="):
+            continue
+        raw = stripped.split("=", 1)[1]
+        globs.extend(g.strip() for g in raw.split(",") if g.strip())
+    return globs
+
+
+def path_is_excluded(component_key: str, exclusion_globs: List[str]) -> bool:
+    """Return True if a SonarCloud component's relative path matches any exclusion glob."""
+    rel = component_key.split(":", 1)[-1]
+    for pattern in exclusion_globs:
+        if fnmatch.fnmatch(rel, pattern):
+            return True
+        if pattern.endswith("/**") and (
+            rel.startswith(pattern[:-2]) or rel == pattern[:-3]
+        ):
+            return True
+    return False
+
+
+def fetch_liveness(
+    project_key: str,
+    token: Optional[str] = None,
+    fetcher: Callable[..., Dict[str, Any]] = fetch_json,
+) -> Dict[str, Any]:
+    """Return `analysisDate` and latest analyzed PR to detect stalled Automatic Analysis."""
+    comp = fetcher(
+        f"{SONARCLOUD_BASE_URL}/api/components/show",
+        {"component": project_key},
+        token=token,
+    ).get("component", {})
+    prs = fetcher(
+        f"{SONARCLOUD_BASE_URL}/api/project_pull_requests/list",
+        {"project": project_key},
+        token=token,
+    ).get("pullRequests", [])
+    latest_pr = None
+    if prs:
+        sorted_prs = sorted(
+            prs, key=lambda p: p.get("analysisDate") or "", reverse=True
+        )
+        top = sorted_prs[0]
+        latest_pr = {
+            "key": top.get("key"),
+            "branch": top.get("branch"),
+            "analysisDate": top.get("analysisDate"),
+            "qualityGateStatus": (top.get("status") or {}).get("qualityGateStatus"),
+        }
+    return {
+        "analysisDate": comp.get("analysisDate"),
+        "latestPullRequest": latest_pr,
+    }
+
+
+def fetch_duplications(
+    project_key: str,
+    pr: Optional[int] = None,
+    branch: Optional[str] = None,
+    token: Optional[str] = None,
+    fetcher: Callable[..., Dict[str, Any]] = fetch_json,
+) -> List[Dict[str, Any]]:
+    """Return files with duplicated blocks or duplicated lines density > 0."""
+    params: Dict[str, Any] = {
+        "component": project_key,
+        "metricKeys": "duplicated_blocks,duplicated_lines_density,new_duplicated_lines",
+        "qualifiers": "FIL",
+        "ps": 100,
+    }
+    if pr is not None:
+        params["pullRequest"] = pr
+    elif branch:
+        params["branch"] = branch
+    tree = fetcher(
+        f"{SONARCLOUD_BASE_URL}/api/measures/component_tree", params, token=token
+    )
+    rows: List[Dict[str, Any]] = []
+    for comp in tree.get("components", []):
+        ms = {
+            m["metric"]: (m.get("value") or (m.get("period") or {}).get("value"))
+            for m in comp.get("measures", [])
+        }
+        blocks = int(float(ms.get("duplicated_blocks") or 0))
+        new_lines = int(float(ms.get("new_duplicated_lines") or 0))
+        if blocks > 0 or new_lines > 0:
+            rows.append(
+                {
+                    "path": comp.get("path") or comp.get("key"),
+                    "duplicated_blocks": blocks,
+                    "duplicated_lines_density": ms.get("duplicated_lines_density"),
+                    "new_duplicated_lines": new_lines,
+                }
+            )
+    return rows
+
+
 def _format_rating(value: Optional[str]) -> str:
     """Map numeric SonarCloud rating values (e.g. '1.0') to letter grades."""
     if not value:
@@ -291,6 +396,26 @@ def format_text_report(data: Dict[str, Any]) -> str:
             f"{item.get('component', '')}{loc}: {item.get('message', '')}"
         )
 
+    liveness = data.get("liveness")
+    if isinstance(liveness, dict):
+        lines.append(f"Last Analysis Date: {liveness.get('analysisDate') or 'unknown'}")
+        latest_pr = liveness.get("latestPullRequest")
+        if isinstance(latest_pr, dict):
+            lines.append(
+                f"Latest Analyzed PR: #{latest_pr.get('key')} ({latest_pr.get('branch')}) "
+                f"at {latest_pr.get('analysisDate')} [QG={latest_pr.get('qualityGateStatus')}]"
+            )
+
+    dups = data.get("duplications")
+    if isinstance(dups, list):
+        lines.append(f"Duplicated Files: {len(dups)}")
+        for d in dups:
+            lines.append(
+                f"  - {d.get('path')}: blocks={d.get('duplicated_blocks')}, "
+                f"density={d.get('duplicated_lines_density')}%, "
+                f"new_lines={d.get('new_duplicated_lines')}"
+            )
+
     return "\n".join(lines)
 
 
@@ -327,6 +452,27 @@ def parse_args(argv: Optional[List[str]] = None) -> argparse.Namespace:
         help="Maximum sample issues and hotspots to include (default: 10).",
     )
     parser.add_argument(
+        "--check-liveness",
+        action="store_true",
+        help="Include project analysisDate and latest analyzed PR to detect stalled Automatic Analysis.",
+    )
+    parser.add_argument(
+        "--duplications",
+        action="store_true",
+        help="Include per-file duplication breakdown from measures/component_tree.",
+    )
+    parser.add_argument(
+        "--respect-exclusions",
+        action="store_true",
+        help="Filter out stale issues matching local .sonarcloud.properties sonar.exclusions.",
+    )
+    parser.add_argument(
+        "--repo-dir",
+        type=Path,
+        default=Path.cwd(),
+        help="Local repository directory containing .sonarcloud.properties (used with --respect-exclusions).",
+    )
+    parser.add_argument(
         "--json",
         action="store_true",
         dest="json_output",
@@ -354,6 +500,22 @@ def main(argv: Optional[List[str]] = None) -> int:
             token=token,
             max_items=args.max_items,
         )
+        if args.respect_exclusions:
+            globs = load_sonar_exclusions(args.repo_dir.expanduser().resolve())
+            if globs:
+                filtered = [
+                    it
+                    for it in data["issues"]["items"]
+                    if not path_is_excluded(it.get("component") or "", globs)
+                ]
+                data["issues"]["items"] = filtered
+                data["issues"]["excludedByLocalProperties"] = True
+        if args.check_liveness:
+            data["liveness"] = fetch_liveness(project_key=project_key, token=token)
+        if args.duplications:
+            data["duplications"] = fetch_duplications(
+                project_key=project_key, pr=args.pr, branch=args.branch, token=token
+            )
     except urllib.error.HTTPError as exc:
         print(
             f"SonarCloud API HTTP error {exc.code} for {exc.url}: {exc.reason}",

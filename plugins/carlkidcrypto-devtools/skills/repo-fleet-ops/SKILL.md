@@ -124,11 +124,13 @@ python3 scripts/close_aw_rate_limit_issues.py --verify-logs --apply
 - Runs in dry-run mode by default; pass `--apply` to post the explanatory comment and close each matched issue as `"not planned"`.
 - Pass `--verify-logs` to extract the Actions `run_id` from each issue body and verify `gh run view <id> --log-failed` contains `ai_credits_rate_limit_error`, `errorCodes=[429]`, or `errorTypes=["rate_limit"]` before closing.
 
-### 7. Retarget Stacked PRs (Auto-Unstack Stale GitHub PR Stacks)
+### 7. Retarget Stacked PRs & Cascade Stack Merges
 
 ```bash
 python3 scripts/retarget_stacked_pr.py --repo carlkidcrypto/ezsnmp --pr 1530 --base main --dry-run
 python3 scripts/retarget_stacked_pr.py --repo carlkidcrypto/ezsnmp --pr 1530 --base main
+python3 scripts/sync_pr_stack.py --repo carlkidcrypto/purpleair_api --root-pr 605
+python3 scripts/sync_pr_stack.py --repo carlkidcrypto/purpleair_api --root-pr 605 --apply
 ```
 
 - Queries `GET /repos/{owner}/{repo}/pulls/{pr}` to detect whether GitHub still associates the PR with a stack (`.stack.number`), which causes `gh pr edit --base` to fail with `Cannot change the base branch because the pull request is part of a stack`.
@@ -144,6 +146,15 @@ python3 scripts/inspect_pr_ci.py --repo carlkidcrypto/ezsnmp --pr 1530 --rerun-f
 
 - Summarizes `statusCheckRollup` counts (`pass`, `fail`, `pending`, `skipped`), lists every non-passing check with its workflow name, `run_id`, and `job_id`, and avoids ad-hoc `gh pr view --json statusCheckRollup` Python one-liners.
 - Pass `--rerun-failed` (optionally with `--dry-run`) to trigger `POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs` for every unique failed Actions run on the PR.
+
+### 9. Upload Anonymized Issue/PR Screenshots (`ci-screenshots` Orphan Branch)
+
+```bash
+python3 scripts/upload_issue_screenshot.py --repo-dir /path/to/repo --files img1.png img2.png --dry-run
+python3 scripts/upload_issue_screenshot.py --repo-dir /path/to/repo --files img1.png img2.png
+```
+
+- Copies anonymized screenshots into an isolated worktree on the orphan `ci-screenshots` branch, commits and pushes, prints pinned 40-char commit SHA `raw.githubusercontent.com` Markdown image tags, and prunes the temporary worktree.
 
 ---
 

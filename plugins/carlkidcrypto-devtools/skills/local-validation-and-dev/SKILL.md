@@ -46,6 +46,7 @@ What `env_preflight.sh` configures (only adding directories that exist on disk):
   - `/usr/lib/pkgconfig`, `/usr/lib/x86_64-linux-gnu/pkgconfig`, `/usr/lib/aarch64-linux-gnu/pkgconfig`, `/usr/local/lib/pkgconfig`
 - **Windows 11 + WSL2 (`Ubuntu-24.04`)**:
   - Run all POSIX `.sh` scripts (`env_preflight.sh`, `lint_ci.sh`, `wt_preflight.sh`, `update_local_desktop.sh`) and `validate_local.py` inside WSL2 (`Ubuntu-24.04`) where Git repositories and native C/C++/Python/Node toolchains live.
+  - Refresh the local Windows `carlkidcrypto-devtools` mirror in one command via [sync_plugin_windows.ps1](scripts/sync_plugin_windows.ps1) (pulls `shared-workflows` `main` in WSL2 and runs `robocopy /MIR`).
   - Pass `--python <venv-python>` to `update_local_desktop.sh` when not on macOS Framework Python.
   - Set `WORKSPACE_ROOT` (e.g. `WORKSPACE_ROOT=$HOME/Github`) or pass `--root` explicitly when repository roots differ from `~/Documents/GitHub`.
 
