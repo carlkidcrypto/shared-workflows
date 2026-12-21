@@ -145,6 +145,17 @@ python3 scripts/inspect_pr_ci.py --repo carlkidcrypto/ezsnmp --pr 1530 --rerun-f
 - Summarizes `statusCheckRollup` counts (`pass`, `fail`, `pending`, `skipped`), lists every non-passing check with its workflow name, `run_id`, and `job_id`, and avoids ad-hoc `gh pr view --json statusCheckRollup` Python one-liners.
 - Pass `--rerun-failed` (optionally with `--dry-run`) to trigger `POST /repos/{owner}/{repo}/actions/runs/{run_id}/rerun-failed-jobs` for every unique failed Actions run on the PR.
 
+### 9. Audit Default-Branch (`main`) CI Runs Across Fleet
+
+```bash
+python3 scripts/audit_main_ci.py
+python3 scripts/audit_main_ci.py --repo ezsnmp --include-release-events
+python3 scripts/audit_main_ci.py --rerun-infra --dry-run
+```
+
+- Audits recent default-branch (`main`) workflow runs across all 8 fleet repos (or specified `--repo`s), checking latest completed run per workflow (or all runs with `--all-runs`) and optionally `release`-event runs (`--include-release-events`).
+- Classifies non-success runs into `COPILOT_429`, `INFRA_CANCELLED` (with optional `--rerun-infra`), or `REAL_FAILURE` (extracting failing job/step names and cleaned log tails via `gh api --allow-escape-sequences`).
+
 ---
 
 ## Cross-Repo Configuration Synchronization (`multi-repo-sync`)
