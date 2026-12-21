@@ -24,6 +24,26 @@ Use this skill when running `.github/workflows/docs_continuous_improvement.md` l
 
 ---
 
+## Objective Stopping Rubric (`P0` / `P1` vs. `P2` / `P3`)
+
+Every candidate documentation change must be classified against this rubric before opening a PR. **Only `P0` and `P1` items justify opening a PR or continuing a stacked chain.**
+
+| Priority | Actionable? | Criteria & Concrete Examples |
+| :--- | :---: | :--- |
+| **`P0` — Correctness / Build Defect** | **Yes (Must Fix)** | Broken links (`404`), broken or non-executable CLI/build/test commands, inverted or factually wrong behavior/requirements, Sphinx `-W` / `rst2html` / `validate_readme_rst.py` errors, `audit_docs.py` findings, `software_requirements.rst` lines `> 80` chars. |
+| **`P1` — Coverage / Drift Gap** | **Yes (Should Fix)** | Stale version pins/Python/Node/Docker versions vs. manifests, undocumented public classes/functions/methods/CLI flags/REST endpoints/env vars, missing config schema sections or examples for supported features. |
+| **`P2` — Minor Clarity / Polish** | **No (Stop / `noop`)** | Rewording already-accurate prose, reordering bullets, synonym swaps, expanding an already-complete docstring with redundant phrasing. |
+| **`P3` — Cosmetic / Subjective** | **No (Stop / `noop`)** | Purely stylistic formatting tweaks that do not fix a linter/validator error or factual gap. |
+
+### Convergence & Batch-Cap Rules
+
+1. **Early-Stop Condition**: Before starting iteration `k`, inspect the feed-forward backlog from iteration `k - 1`. If **zero `P0` or `P1` items remain**, halt the stack immediately (emit `noop` / report "0 P0/P1 doc defects remaining") instead of padding remaining iterations with `P2/P3` churn.
+2. **Tag Every Feed-Forward Item**: Prefix each recommendation in the PR body with `[P0]` or `[P1]` (and list any optional `[P2]` notes separately as non-blocking) so the next iteration can decide unambiguously whether to continue or stop.
+3. **Recommended Stack Depth**: Cap each wave at **3–5 stacked PRs** per repository (`N <= 5`). Wait for `@carlkidcrypto` to merge the wave into `main` before starting another wave so deep rebase cascades and redundant CI runs are avoided.
+4. **Steady-State Handoff**: Once a repository reaches `0` `P0/P1` items, rely on the scheduled weekly `docs_continuous_improvement.md` workflow to catch new drift as code changes.
+
+---
+
 ## 1. Fleet Discovery & Collision Check
 
 Before starting a multi-repo run, discover which local repositories ship `.github/workflows/docs_continuous_improvement.md` and check for existing open docs PRs so iterations do not duplicate open work:
