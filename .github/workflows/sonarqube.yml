@@ -22,7 +22,7 @@ jobs:
     with:
       python-version: '3.12'
       pre-scan-command: >-
-        python -m pip install --only-binary ":all:" pytest pytest-cov &&
+        python -m pip install --only-binary ":all:" pytest==9.1.1 pytest-cov==7.1.0 &&
         pytest --import-mode=importlib
         --cov=plugins/carlkidcrypto-devtools --cov=scripts
         --cov-report=xml:coverage.xml

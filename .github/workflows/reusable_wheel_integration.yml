@@ -100,7 +100,6 @@ jobs:
           TARGET_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip
           if [ -n "${TARGET_VERSION}" ]; then
             PKG_SPEC="${PACKAGE_NAME}==${TARGET_VERSION}"
           else
@@ -204,7 +203,6 @@ jobs:
           TARGET_VERSION: ${{ inputs.version }}
         run: |
           set -euo pipefail
-          python -m pip install --upgrade pip
           if [ -n "${TARGET_VERSION}" ]; then
             PKG_SPEC="${PACKAGE_NAME}==${TARGET_VERSION}"
           else

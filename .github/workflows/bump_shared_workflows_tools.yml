@@ -24,7 +24,7 @@ jobs:
 
       - name: Run script tests
         run: |
-          python -m pip install --only-binary ":all:" pytest
+          python -m pip install --only-binary ":all:" pytest==9.1.1
           pytest scripts/tests -v
 
       - name: Open or update PR

@@ -46,7 +46,7 @@ jobs:
           find .github/workflows -name "*.yml" -print0 | xargs -0 actionlint -shellcheck=
       - name: Run script and action unit tests
         run: |
-          python -m pip install --only-binary ":all:" pytest
+          python -m pip install --only-binary ":all:" pytest==9.1.1
           pytest scripts/tests actions/check-valgrind-leaks/tests actions/comment-valgrind/tests -v
       - name: Verify full 40-char SHA pins
         env:

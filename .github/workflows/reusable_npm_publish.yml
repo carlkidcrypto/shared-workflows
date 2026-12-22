@@ -76,7 +76,6 @@ on:
 
 permissions:
   contents: read
-  id-token: write
 
 jobs:
   verify-syntax:
