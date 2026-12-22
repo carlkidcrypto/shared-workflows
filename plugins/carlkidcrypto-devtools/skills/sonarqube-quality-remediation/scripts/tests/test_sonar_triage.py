@@ -253,7 +253,7 @@ class TestSonarTriage(unittest.TestCase):
                 sonar_triage.path_is_excluded("carlkidcrypto_repo:scripts/a.py", globs)
             )
 
-        def fake_fetcher(url: str, params: dict, token=None) -> dict:
+        def fake_fetcher(url: str, token=None) -> dict:
             if "components/show" in url:
                 return {"component": {"analysisDate": "2026-12-20T01:00:00+0000"}}
             if "project_pull_requests/list" in url:

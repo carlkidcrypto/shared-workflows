@@ -57,7 +57,7 @@ def test_prune_old_aw_imports(tmp_path: Path) -> None:
 
 def test_dry_run_scans_origin_main_not_stale_local_working_tree(tmp_path: Path) -> None:
     remote = tmp_path / "remote.git"
-    _git(tmp_path, "init", "--bare", str(remote))
+    _git(tmp_path, "init", "--bare", "-b", "main", str(remote))
 
     seed = tmp_path / "seed"
     _git(tmp_path, "clone", str(remote), str(seed))

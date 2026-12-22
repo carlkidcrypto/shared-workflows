@@ -248,13 +248,11 @@ def fetch_liveness(
 ) -> Dict[str, Any]:
     """Return `analysisDate` and latest analyzed PR to detect stalled Automatic Analysis."""
     comp = fetcher(
-        f"{SONARCLOUD_BASE_URL}/api/components/show",
-        {"component": project_key},
+        build_api_url("/api/components/show", {"component": project_key}),
         token=token,
     ).get("component", {})
     prs = fetcher(
-        f"{SONARCLOUD_BASE_URL}/api/project_pull_requests/list",
-        {"project": project_key},
+        build_api_url("/api/project_pull_requests/list", {"project": project_key}),
         token=token,
     ).get("pullRequests", [])
     latest_pr = None
@@ -293,9 +291,8 @@ def fetch_duplications(
         params["pullRequest"] = pr
     elif branch:
         params["branch"] = branch
-    tree = fetcher(
-        f"{SONARCLOUD_BASE_URL}/api/measures/component_tree", params, token=token
-    )
+    url = build_api_url("/api/measures/component_tree", params)
+    tree = fetcher(url, token=token)
     rows: List[Dict[str, Any]] = []
     for comp in tree.get("components", []):
         ms = {
