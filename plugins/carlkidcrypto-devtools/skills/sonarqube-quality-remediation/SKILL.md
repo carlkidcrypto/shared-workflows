@@ -489,3 +489,7 @@ Before handing off the pull request to the maintainer, verify every step in this
 ### `pythonsecurity:S8707` (CLI Path Traversal Taint-Breaking)
 - **GitHub Actions `GITHUB_OUTPUT`**: Make `--github-output` a boolean `action="store_true"` flag that reads `os.environ.get("GITHUB_OUTPUT")` directly instead of accepting an arbitrary CLI file path.
 - **CLI File/Glob Filters**: Enumerate workspace files with a constant pattern (`base_dir.rglob("*.xml")`) and filter validated relative POSIX paths in memory via `fnmatch` instead of passing `sys.argv` strings directly into `glob.glob()`.
+
+### `cpp:S2068` (`Hard-coded passwords are security-sensitive`) in C++ Tests
+- Assigning string literals directly to struct fields named `*_passphrase` or `*_password` (e.g., `opts.auth_passphrase = "auth_pass";`) triggers `cpp:S2068` even when positional constructor calls previously did not.
+- **Fix**: Route test option construction through a helper factory function (e.g., `make_v3_options(..., std::string const& auth_token, std::string const& priv_token)`), which eliminates `cpp:S2068` and removes repeated test-setup duplication in one pass.
