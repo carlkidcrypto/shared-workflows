@@ -121,6 +121,7 @@ Manual equivalent sequence:
    ```bash
    clang-format -n -Werror <cpp-and-header-files>
    ```
+   - **Versioned `clang-format` on Ubuntu/WSL2**: Check `clang-format-20`, `clang-format-19`, `clang-format-18`, and `clang-format` (preferring the version matching CI, currently `clang-format-20`) rather than skipping formatting when unversioned `clang-format` is absent, so CI never has to open `auto-clangformat-*` PRs.
 3. **TypeScript / JavaScript / C# formatting & linting** (when applicable):
    - TypeScript / Matterbridge (`purpleair-matterbridge`): `npm run lint` (`oxlint`), `npm run format:check` / `npm run format` (`oxfmt`), `npm run typecheck` (`tsc`), `npm test` (`vitest run`), `npm run build` (`tsc`).
    - JavaScript / JSON (SWIG bindings): `npx prettier --check "javascript/**/*.{js,json}"` (format with `--write`).
@@ -167,6 +168,11 @@ Always leave the worktree clean before staging (`git add <file1> <file2>`) and p
 - **Net-SNMP `snmp_parse_args()` `getopt()` Reset & Thread Safety (C++)**:
   - Reset glibc `getopt()` state with `optind = 0;` before `snmp_parse_args()` on Linux (and `optind = 1; optreset = 1;` on BSD/macOS) so repeated in-process calls re-initialize internal parser state cleanly.
   - Guard `snmp_parse_args()` calls with `std::scoped_lock(g_netsnmp_setup_mutex, g_netsnmp_mib_mutex)` to prevent concurrent threads from racing on global Net-SNMP `getopt()` and MIB initialization state.
+  - Any RAII guard that calls `netsnmp_ds_set_string()` (such as `InputOptionsResetGuard` clearing `OIDSUFFIX`/`OIDPREFIX` under `g_netsnmp_setup_mutex`) must also hold `g_netsnmp_mib_mutex` (respecting the canonical `g_netsnmp_setup_mutex -> g_netsnmp_mib_mutex` lock order) to prevent double-free heap corruption against concurrent `ScopedInputOptions` / `parse_result` calls.
+- **Net-SNMP `<net-snmp/types.h>` Macro Collisions**:
+  - Avoid C++ struct field names that collide with unprefixed Net-SNMP C macros (for example `#define non_repeaters errstat`); prefer Net-SNMP `--help`-derived names such as `set_non_repeaters_to_num`.
+- **Full-Repo Caller Audit on C++/SWIG Signature Changes**:
+  - When changing C++ constructor or SWIG binding signatures (e.g., `SessionBase(SessionOptions)`), grep `integration_tests/` in addition to `cpp_tests/` and `python_tests/` and run `integration_tests/test_file_descriptors.py` live before pushing.
 - **Windows MSVC `<windows.h>` `min`/`max` Macro Collision**:
   - Net-SNMP headers on Windows pull in `<windows.h>`, which defines `min`/`max` macros and breaks `std::min(...)` / `std::max(...)` with `error C2589: '(': illegal token on right side of '::'`.
   - Always parenthesize `(std::min)(a, b)` and `(std::max)(a, b)` in C++ sources compiled on Windows.
