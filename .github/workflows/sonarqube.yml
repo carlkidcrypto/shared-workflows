@@ -19,3 +19,13 @@ jobs:
       contents: read
       id-token: write
     uses: ./.github/workflows/reusable_sonarqube.yml
+    with:
+      python-version: '3.12'
+      pre-scan-command: >-
+        python -m pip install --only-binary ":all:" pytest pytest-cov &&
+        pytest --import-mode=importlib
+        --cov=plugins/carlkidcrypto-devtools --cov=scripts
+        --cov-report=xml:coverage.xml
+      extra-args: >-
+        -Dsonar.python.coverage.reportPaths=coverage.xml
+        -Dsonar.exclusions=**/tests/**

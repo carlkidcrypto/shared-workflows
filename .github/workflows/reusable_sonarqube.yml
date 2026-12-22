@@ -19,6 +19,16 @@ on:
         required: false
         type: string
         default: '.'
+      python-version:
+        description: Optional Python version to set up before pre-scan-command (omit to skip)
+        required: false
+        type: string
+        default: ''
+      pre-scan-command:
+        description: Optional shell command to run before SonarQube Scan (e.g. generate coverage.xml)
+        required: false
+        type: string
+        default: ''
 
 jobs:
   analyze:
@@ -42,6 +52,18 @@ jobs:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
           restore-keys: ${{ runner.os }}-sonar
+
+      - name: Set up Python
+        if: ${{ inputs.python-version != '' }}
+        uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
+        with:
+          python-version: ${{ inputs.python-version }}
+
+      - name: Run pre-scan command
+        if: ${{ inputs.pre-scan-command != '' }}
+        working-directory: ${{ inputs.working-directory }}
+        shell: bash
+        run: ${{ inputs.pre-scan-command }}
 
       - name: Authenticate with SonarQube Cloud (OIDC)
         id: auth
