@@ -119,14 +119,17 @@ runs:
         INSTALL_DELVEWHEEL: ${{ inputs.install-delvewheel }}
         RUNNER_OS_NAME: ${{ runner.os }}
       run: |
-        python -m pip install --upgrade pip
         if [ -f "${REQ_FILE}" ]; then
-          pip install -r "${REQ_FILE}"
+          pip_cmd=(python -m pip install --only-binary :all:)
+          if grep -q -- '--hash=' "${REQ_FILE}"; then
+            pip_cmd+=(--require-hashes)
+          fi
+          "${pip_cmd[@]}" -r "${REQ_FILE}"
         else
-          pip install cibuildwheel
+          python -m pip install --only-binary :all: cibuildwheel==4.4.0
         fi
         if [ "${RUNNER_OS_NAME}" = "Windows" ] && [ "${INSTALL_DELVEWHEEL}" = "true" ]; then
-          pip install delvewheel
+          python -m pip install --only-binary :all: delvewheel==1.10.1
         fi
 
     - name: Prepare Net-SNMP for Windows wheels

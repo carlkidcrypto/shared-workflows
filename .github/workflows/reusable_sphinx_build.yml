@@ -91,9 +91,17 @@ jobs:
           REQ_FILE: ${{ inputs.requirements-file }}
           EXTRA_REQ_FILE: ${{ inputs.extra-requirements-file }}
         run: |
-          python -m pip install -r "$REQ_FILE"
+          install_req() {
+            local req="$1"
+            local pip_cmd=(python -m pip install --only-binary :all:)
+            if grep -q -- '--hash=' "$req"; then
+              pip_cmd+=(--require-hashes)
+            fi
+            "${pip_cmd[@]}" -r "$req"
+          }
+          install_req "$REQ_FILE"
           if [ -n "$EXTRA_REQ_FILE" ]; then
-            python -m pip install -r "$EXTRA_REQ_FILE"
+            install_req "$EXTRA_REQ_FILE"
           fi
       - name: Run pre-build command
         if: inputs.pre-build-cmd != ''

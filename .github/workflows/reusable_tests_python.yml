@@ -232,9 +232,12 @@ jobs:
           REQ_FILE: ${{ inputs.requirements-file }}
           INSTALL_CMD: ${{ inputs.install-cmd }}
         run: |
-          python -m pip install --upgrade pip
           if [ -f "${REQ_FILE}" ]; then
-            pip install -r "${REQ_FILE}"
+            pip_cmd=(python -m pip install --only-binary :all:)
+            if grep -q -- '--hash=' "${REQ_FILE}"; then
+              pip_cmd+=(--require-hashes)
+            fi
+            "${pip_cmd[@]}" -r "${REQ_FILE}"
           fi
           eval "${INSTALL_CMD}"
 
