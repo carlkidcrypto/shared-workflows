@@ -5,6 +5,8 @@ from __future__ import annotations
 import importlib.util
 from pathlib import Path
 
+import pytest
+
 MODULE_PATH = Path(__file__).resolve().parents[1] / "strip_valgrind.py"
 SPEC = importlib.util.spec_from_file_location("strip_valgrind", MODULE_PATH)
 assert SPEC is not None and SPEC.loader is not None
@@ -70,3 +72,12 @@ def test_strip_valgrind_log_missing_file(tmp_path: Path) -> None:
     rc = mod.main(["--input", str(tmp_path / "missing.out"), "--output", str(dst)])
     assert rc == 0
     assert "valgrind report unavailable" in dst.read_text(encoding="utf-8")
+
+
+def test_resolve_within_allowed_dirs_rejects_escape(tmp_path: Path) -> None:
+    allowed = tmp_path / "allowed"
+    allowed.mkdir()
+    outside = tmp_path / "outside.log"
+    outside.write_text("nope", encoding="utf-8")
+    with pytest.raises(ValueError, match="escapes allowed directories"):
+        mod._resolve_within_allowed_dirs(outside, (allowed,))

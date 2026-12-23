@@ -10,6 +10,7 @@ newer than the latest stable release).
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import re
 import shutil
@@ -65,23 +66,44 @@ def is_prerelease_key(key: tuple[tuple[int, ...], int, int, int]) -> bool:
     return key[1] == 0
 
 
+def _resolve_within_base(path: pathlib.Path, base_dir: pathlib.Path) -> pathlib.Path:
+    """Resolve *path* and ensure it stays within *base_dir*."""
+    base_real = os.path.realpath(str(base_dir))
+    resolved_real = os.path.realpath(str(path))
+    if resolved_real != base_real and not resolved_real.startswith(base_real + os.sep):
+        raise ValueError(f"Path {path} escapes base directory {base_dir}")
+    return pathlib.Path(resolved_real)
+
+
 def update_versioned_docs(
     docs_dir: pathlib.Path,
     landing_index: pathlib.Path,
     latest_label: str = "Latest Version",
+    base_dir: pathlib.Path | None = None,
 ) -> tuple[list[str], list[str]]:
     """Normalize ``html_V*``, prune superseded prereleases, and update ``landing_index``.
 
     Returns ``(kept_dir_names, pruned_dir_names)``.
     """
+    if base_dir is not None:
+        docs_dir = _resolve_within_base(docs_dir, base_dir)
+        landing_index = _resolve_within_base(landing_index, base_dir)
+    else:
+        docs_dir = pathlib.Path(os.path.realpath(str(docs_dir)))
+        landing_index = pathlib.Path(os.path.realpath(str(landing_index)))
+
     # 1. Normalize any legacy html_V* directories to lowercase html_v*
     for entry in sorted(docs_dir.iterdir(), key=lambda p: p.name):
         if entry.is_dir() and entry.name.startswith("html_V"):
-            target = docs_dir / ("html_v" + entry.name[6:])
+            target = _resolve_within_base(
+                docs_dir / ("html_v" + entry.name[6:]), docs_dir
+            )
             if target.exists() and not entry.samefile(target):
                 shutil.rmtree(entry)
             else:
-                tmp = docs_dir / f".{entry.name}.rename_tmp"
+                tmp = _resolve_within_base(
+                    docs_dir / f".{entry.name}.rename_tmp", docs_dir
+                )
                 entry.rename(tmp)
                 tmp.rename(target)
 
@@ -159,8 +181,9 @@ def main(argv: list[str] | None = None) -> int:
             pathlib.Path(args.docs_dir),
             pathlib.Path(args.landing_index),
             latest_label=args.latest_label,
+            base_dir=pathlib.Path.cwd(),
         )
-    except RuntimeError as exc:
+    except (RuntimeError, ValueError) as exc:
         print(f"ERROR: {exc}", file=sys.stderr)
         return 1
     return 0

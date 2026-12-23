@@ -155,6 +155,7 @@ def _check_url_via_curl(url: str, timeout: int) -> Dict[str, Any]:
             "error": "curl not found for SSL fallback",
         }
     sentinel = "__CURL_META__"
+    escaped_url = safe_url.replace("\\", "\\\\").replace('"', '\\"')
     res = subprocess.run(
         [
             curl_bin,
@@ -165,9 +166,10 @@ def _check_url_via_curl(url: str, timeout: int) -> Dict[str, Any]:
             "carlkidcrypto-repo-fleet-ops/1.0",
             "-w",
             f"\n{sentinel}%{{http_code}}|%{{content_type}}",
-            "--",
-            safe_url,
+            "-K",
+            "-",
         ],
+        input=f'url = "{escaped_url}"\n',
         capture_output=True,
         text=True,
         shell=False,

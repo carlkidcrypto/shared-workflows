@@ -97,3 +97,12 @@ def test_missing_sentinels_returns_error(tmp_path: Path) -> None:
 
     with pytest.raises(RuntimeError):
         MOD.update_versioned_docs(docs, index_rst)
+
+
+def test_resolve_within_base_rejects_escape(tmp_path: Path) -> None:
+    base = tmp_path / "workspace"
+    base.mkdir()
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    with pytest.raises(ValueError, match="escapes base directory"):
+        MOD._resolve_within_base(outside, base)
