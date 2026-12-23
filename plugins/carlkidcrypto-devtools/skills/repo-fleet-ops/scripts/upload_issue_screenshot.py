@@ -47,9 +47,34 @@ def validate_commit_message(message: str) -> str:
     return cleaned
 
 
+_SAFE_GIT_ARG_RE = re.compile(r"^[\x20-\x7e]+$")
+_ALLOWED_GIT_FLAGS = frozenset(
+    {
+        "-B",
+        "-b",
+        "-m",
+        "-u",
+        "--force",
+        "--orphan",
+        "--porcelain",
+        "--prune",
+        "--quiet",
+        "--verify",
+    }
+)
+
+
 def _run_git(
     repo_dir: Path, args: list[str], *, capture: bool = True
 ) -> subprocess.CompletedProcess[str]:
+    safe_args: list[str] = []
+    for arg in args:
+        if not isinstance(arg, str) or not _SAFE_GIT_ARG_RE.fullmatch(arg):
+            raise ValueError(f"Unsafe git argument: {arg!r}")
+        if arg.startswith("-") and arg != "--":
+            if arg.split("=", 1)[0] not in _ALLOWED_GIT_FLAGS:
+                raise ValueError(f"Disallowed git flag: {arg!r}")
+        safe_args.append(arg)
     env = os.environ.copy()
     env["GIT_TERMINAL_PROMPT"] = "0"
     env["PATH"] = (
@@ -57,7 +82,7 @@ def _run_git(
         + env.get("PATH", "")
     )
     return subprocess.run(
-        ["git", *args],
+        ["git", *safe_args],
         cwd=str(repo_dir),
         env=env,
         check=True,

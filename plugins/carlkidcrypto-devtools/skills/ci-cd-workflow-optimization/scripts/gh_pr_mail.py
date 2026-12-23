@@ -73,25 +73,34 @@ def find_git() -> str:
     return find_tool("git")
 
 
-_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
-_UNSAFE_FLAGS = frozenset(
+_SAFE_ARG_RE = re.compile(r"^[\x20-\x7e\t\n\r]*$")
+_ALLOWED_FLAGS = frozenset(
     {
-        "--upload-pack",
-        "--receive-pack",
-        "--exec",
-        "--config",
-        "--ext-diff",
-        "--hostname",
+        "-C",
+        "-F",
+        "-R",
+        "-X",
+        "-f",
+        "--abbrev-ref",
+        "--field",
+        "--jq",
+        "--json",
+        "--method",
+        "--oneline",
+        "--paginate",
+        "--raw-field",
+        "--repo",
     }
 )
 
 
 def _validate_cmd_arg(arg: str) -> str:
-    """Validate a subprocess argument against control characters and unsafe flags."""
-    if not isinstance(arg, str) or _CONTROL_CHARS_RE.search(arg):
+    """Validate a subprocess argument against a positive character and flag allowlist."""
+    if not isinstance(arg, str) or not _SAFE_ARG_RE.fullmatch(arg):
         raise ValueError(f"Unsafe subprocess argument: {arg!r}")
-    if arg.split("=", 1)[0] in _UNSAFE_FLAGS:
-        raise ValueError(f"Disallowed subprocess flag: {arg!r}")
+    if arg.startswith("-") and arg != "--":
+        if arg.split("=", 1)[0] not in _ALLOWED_FLAGS:
+            raise ValueError(f"Disallowed subprocess flag: {arg!r}")
     return arg
 
 

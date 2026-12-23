@@ -11,18 +11,53 @@ from __future__ import annotations
 
 import argparse
 from concurrent.futures import ThreadPoolExecutor
+import re
 import shutil
 import subprocess
 import warnings
+
+_SAFE_HOST_RE = re.compile(r"^[A-Za-z0-9.:\[\]-]+$")
+_SAFE_CLI_TOKEN_RE = re.compile(r"^[\x20-\x7e]+$")
+
+
+def _validate_target(host: str, port: int) -> str:
+    if not _SAFE_HOST_RE.fullmatch(host) or host.startswith("-"):
+        raise ValueError(f"Unsafe SNMP host: {host!r}")
+    port_int = int(port)
+    if not 1 <= port_int <= 65535:
+        raise ValueError(f"Invalid SNMP port: {port!r}")
+    return f"{host}:{port_int}"
 
 
 def _run_cli(
     app: str, target: str, flags: list[str], oids: list[str]
 ) -> tuple[int, str, str]:
+    if app not in {"snmpget", "snmpwalk", "snmpbulkget", "snmpbulkwalk"}:
+        raise ValueError(f"Disallowed CLI app: {app!r}")
+    if not _SAFE_CLI_TOKEN_RE.fullmatch(target) or target.startswith("-"):
+        raise ValueError(f"Unsafe target: {target!r}")
     exe = shutil.which(app)
     if not exe:
         raise RuntimeError(f"Required Net-SNMP CLI binary not found on PATH: {app}")
-    cmd = [exe, "-v", "2c", "-c", "public", "-r", "1", "-t", "2", *flags, target, *oids]
+    safe_flags = [f for f in flags if _SAFE_CLI_TOKEN_RE.fullmatch(f)]
+    safe_oids = [
+        o for o in oids if _SAFE_CLI_TOKEN_RE.fullmatch(o) and not o.startswith("-")
+    ]
+    cmd = [
+        exe,
+        "-v",
+        "2c",
+        "-c",
+        "public",
+        "-r",
+        "1",
+        "-t",
+        "2",
+        *safe_flags,
+        "--",
+        target,
+        *safe_oids,
+    ]
     proc = subprocess.run(cmd, capture_output=True, text=True, check=False)
     return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
 
@@ -273,6 +308,7 @@ def main() -> None:
     parser.add_argument("--threads", type=int, default=8)
     parser.add_argument("--iterations", type=int, default=120)
     args = parser.parse_args()
+    _validate_target(args.host, args.port)
 
     run_base_checks(args.host, args.port)
     if args.mode in ("netsnmp", "all"):

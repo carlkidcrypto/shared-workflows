@@ -15,26 +15,14 @@ _RUN_ID_RE = re.compile(r"/actions/runs/(\d+)")
 _JOB_ID_RE = re.compile(r"/job/(\d+)")
 
 
-_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
-_UNSAFE_FLAGS = frozenset(
-    {
-        "--upload-pack",
-        "--receive-pack",
-        "--exec",
-        "--config",
-        "--ext-diff",
-        "--hostname",
-    }
-)
+from _cmd_security import validate_cmd_arg
+
+_ALLOWED_FLAGS = frozenset({"-R", "--failed", "--json", "--log-failed", "--repo"})
 
 
 def _validate_cmd_arg(arg: str) -> str:
-    """Validate a subprocess argument against control characters and unsafe flags."""
-    if not isinstance(arg, str) or _CONTROL_CHARS_RE.search(arg):
-        raise ValueError(f"Unsafe subprocess argument: {arg!r}")
-    if arg.split("=", 1)[0] in _UNSAFE_FLAGS:
-        raise ValueError(f"Disallowed subprocess flag: {arg!r}")
-    return arg
+    """Validate a subprocess argument against a positive character and flag allowlist."""
+    return validate_cmd_arg(arg, _ALLOWED_FLAGS)
 
 
 def _run_gh(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:

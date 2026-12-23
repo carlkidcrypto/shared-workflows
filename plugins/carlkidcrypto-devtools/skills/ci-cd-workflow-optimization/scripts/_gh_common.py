@@ -53,26 +53,95 @@ def find_gh() -> str:
         ) from exc
 
 
-_CONTROL_CHARS_RE = re.compile(r"[\x00-\x1f\x7f]")
-_UNSAFE_FLAGS = frozenset(
+_SAFE_ARG_RE = re.compile(r"^[\x20-\x7e\t\n\r]*$")
+_ALLOWED_FLAGS = frozenset(
     {
-        "--upload-pack",
-        "--receive-pack",
-        "--exec",
-        "--config",
-        "--ext-diff",
-        "--hostname",
+        "-H",
+        "-R",
+        "-X",
+        "-b",
+        "-c",
+        "-f",
+        "-F",
+        "-i",
+        "-n",
+        "-p",
+        "-r",
+        "-t",
+        "--add-label",
+        "--all",
+        "--app",
+        "--archived",
+        "--assignee",
+        "--author",
+        "--base",
+        "--body",
+        "--branch",
+        "--cache",
+        "--clobber",
+        "--closed",
+        "--comment",
+        "--dir",
+        "--draft",
+        "--exit-status",
+        "--failed",
+        "--field",
+        "--fork",
+        "--generate-notes",
+        "--head",
+        "--header",
+        "--include",
+        "--input",
+        "--jq",
+        "--json",
+        "--label",
+        "--language",
+        "--latest",
+        "--limit",
+        "--log",
+        "--log-failed",
+        "--merged",
+        "--method",
+        "--milestone",
+        "--name",
+        "--no-archived",
+        "--notes",
+        "--notes-file",
+        "--open",
+        "--paginate",
+        "--pattern",
+        "--prerelease",
+        "--raw-field",
+        "--reason",
+        "--remove-label",
+        "--repo",
+        "--required",
+        "--search",
+        "--silent",
+        "--source",
+        "--state",
+        "--status",
+        "--target",
+        "--template",
+        "--title",
+        "--topic",
+        "--verify-tag",
+        "--visibility",
+        "--watch",
+        "--web",
+        "--workflow",
     }
 )
 
 
 def _validate_cmd_arg(arg: str) -> str:
-    """Validate a subprocess argument against control characters and unsafe flags."""
-    if not isinstance(arg, str) or _CONTROL_CHARS_RE.search(arg):
+    """Validate a subprocess argument against a positive character and flag allowlist."""
+    if not isinstance(arg, str) or not _SAFE_ARG_RE.fullmatch(arg):
         raise ValueError(f"Unsafe subprocess argument: {arg!r}")
-    flag_name = arg.split("=", 1)[0]
-    if flag_name in _UNSAFE_FLAGS:
-        raise ValueError(f"Disallowed subprocess flag: {arg!r}")
+    if arg.startswith("-") and arg != "--":
+        flag_name = arg.split("=", 1)[0]
+        if flag_name not in _ALLOWED_FLAGS:
+            raise ValueError(f"Disallowed subprocess flag: {arg!r}")
     return arg
 
 
@@ -82,7 +151,7 @@ def run_gh(
     check: bool = False,
 ) -> subprocess.CompletedProcess[str]:
     """Run a `gh` subcommand and return the completed process."""
-    if not isinstance(gh_bin, str) or not gh_bin or _CONTROL_CHARS_RE.search(gh_bin):
+    if not isinstance(gh_bin, str) or not gh_bin or not _SAFE_ARG_RE.fullmatch(gh_bin):
         raise ValueError(f"Invalid gh executable path: {gh_bin!r}")
     safe_args = [_validate_cmd_arg(arg) for arg in args]
     res = subprocess.run(
