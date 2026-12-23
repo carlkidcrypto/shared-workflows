@@ -11,14 +11,19 @@ import tempfile
 from pathlib import Path
 
 
-def _resolve_within_allowed_dirs(path: Path, allowed_dirs: tuple[Path, ...]) -> Path:
-    """Resolve *path* and ensure it stays within one of *allowed_dirs*."""
+def _resolve_within_base(path: Path, base_dir: Path) -> Path:
+    """Resolve *path* and ensure it stays within *base_dir* or system tempdir."""
     resolved = os.path.realpath(path)
-    for base_dir in allowed_dirs:
-        base = os.path.realpath(base_dir)
-        if resolved == base or resolved.startswith(base + os.sep):
-            return Path(resolved)
-    raise ValueError(f"Path {path} escapes allowed directories")
+    base = os.path.realpath(base_dir)
+    tmp_base = os.path.realpath(tempfile.gettempdir())
+    if (
+        resolved != base
+        and not resolved.startswith(base + os.sep)
+        and resolved != tmp_base
+        and not resolved.startswith(tmp_base + os.sep)
+    ):
+        raise ValueError(f"Path {path} escapes allowed directories")
+    return Path(resolved)
 
 
 def _extract_summary_lines(lines: list[str], tail_lines: int) -> list[str]:
@@ -53,25 +58,14 @@ def strip_valgrind_log(
     tail_lines: int = 15,
     verdict: str = "",
     check_script: Path | None = None,
-    allowed_dirs: tuple[Path, ...] | None = None,
+    base_dir: Path | None = None,
 ) -> str:
     """Read *input_path* and write the LEAK SUMMARY + ERROR SUMMARY to *output_path*."""
-    safe_input = (
-        _resolve_within_allowed_dirs(input_path, allowed_dirs)
-        if allowed_dirs is not None
-        else Path(os.path.realpath(input_path))
-    )
-    safe_output = (
-        _resolve_within_allowed_dirs(output_path, allowed_dirs)
-        if allowed_dirs is not None
-        else Path(os.path.realpath(output_path))
-    )
+    effective_base = base_dir if base_dir is not None else Path.cwd()
+    safe_input = _resolve_within_base(input_path, effective_base)
+    safe_output = _resolve_within_base(output_path, effective_base)
     safe_check_script = (
-        (
-            _resolve_within_allowed_dirs(check_script, allowed_dirs)
-            if allowed_dirs is not None
-            else Path(os.path.realpath(check_script))
-        )
+        _resolve_within_base(check_script, effective_base)
         if check_script is not None
         else None
     )
@@ -131,7 +125,7 @@ def main(argv: list[str] | None = None) -> int:
         tail_lines=args.tail_lines,
         verdict=args.verdict,
         check_script=args.check_script,
-        allowed_dirs=(Path.cwd(), Path(tempfile.gettempdir())),
+        base_dir=Path.cwd(),
     )
     return 0
 

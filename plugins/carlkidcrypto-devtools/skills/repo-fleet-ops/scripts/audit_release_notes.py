@@ -42,7 +42,8 @@ def find_gh() -> str:
     raise FileNotFoundError("GitHub CLI (`gh`) not found in PATH or standard locations")
 
 
-_SAFE_ARG_RE = re.compile(r"^[\x20-\x7e\t\n\r]*$")
+from _cmd_security import validate_cmd_arg, validate_executable
+
 _ALLOWED_FLAGS = frozenset(
     {
         "-F",
@@ -61,21 +62,15 @@ _ALLOWED_FLAGS = frozenset(
 
 def _validate_cmd_arg(arg: str) -> str:
     """Validate a subprocess argument against a positive character and flag allowlist."""
-    if not isinstance(arg, str) or not _SAFE_ARG_RE.fullmatch(arg):
-        raise ValueError(f"Unsafe subprocess argument: {arg!r}")
-    if arg.startswith("-") and arg != "--":
-        if arg.split("=", 1)[0] not in _ALLOWED_FLAGS:
-            raise ValueError(f"Disallowed subprocess flag: {arg!r}")
-    return arg
+    return validate_cmd_arg(arg, _ALLOWED_FLAGS)
 
 
 def run_gh(gh_bin: str, args: List[str]) -> subprocess.CompletedProcess[str]:
     """Run a `gh` subcommand and return the completed process."""
-    if not isinstance(gh_bin, str) or not gh_bin or not _SAFE_ARG_RE.fullmatch(gh_bin):
-        raise ValueError(f"Invalid gh executable path: {gh_bin!r}")
+    safe_bin = validate_executable(gh_bin, "gh")
     safe_args = [_validate_cmd_arg(arg) for arg in args]
     return subprocess.run(
-        [gh_bin, *safe_args], text=True, capture_output=True, shell=False
+        [safe_bin, *safe_args], text=True, capture_output=True, shell=False
     )
 
 

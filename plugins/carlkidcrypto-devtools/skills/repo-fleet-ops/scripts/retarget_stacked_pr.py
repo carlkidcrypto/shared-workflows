@@ -16,25 +16,14 @@ import subprocess
 import sys
 from typing import Any
 
-_SAFE_ARG_RE = re.compile(r"^[\x20-\x7e\t\n\r]*$")
-_ALLOWED_FLAGS = frozenset(
-    {
-        "-R",
-        "-X",
-        "--base",
-        "--repo",
-    }
-)
+from _cmd_security import validate_cmd_arg
+
+_ALLOWED_FLAGS = frozenset({"-R", "-X", "--base", "--repo"})
 
 
 def _validate_cmd_arg(arg: str) -> str:
     """Validate a subprocess argument against a positive character and flag allowlist."""
-    if not isinstance(arg, str) or not _SAFE_ARG_RE.fullmatch(arg):
-        raise ValueError(f"Unsafe subprocess argument: {arg!r}")
-    if arg.startswith("-") and arg != "--":
-        if arg.split("=", 1)[0] not in _ALLOWED_FLAGS:
-            raise ValueError(f"Disallowed subprocess flag: {arg!r}")
-    return arg
+    return validate_cmd_arg(arg, _ALLOWED_FLAGS)
 
 
 def _run_gh(args: list[str], *, check: bool = True) -> subprocess.CompletedProcess[str]:
