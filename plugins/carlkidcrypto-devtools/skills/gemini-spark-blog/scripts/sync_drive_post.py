@@ -128,6 +128,78 @@ def get_draft_status(drive_dir: Path) -> dict:
     }
 
 
+def _extract_meta_description(lines: list[str]) -> str:
+    """Extract multi-line :description: value from a leading .. meta:: block if present."""
+    in_meta = False
+    collecting = False
+    parts: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if not in_meta:
+            if not stripped:
+                continue
+            if stripped == ".. meta::":
+                in_meta = True
+                continue
+            return ""
+        if stripped and not line.startswith(" "):
+            break
+        if stripped.startswith(":description:"):
+            collecting = True
+            first = stripped[len(":description:") :].strip()
+            if first:
+                parts.append(first)
+            continue
+        if collecting:
+            if not stripped or stripped.startswith(":"):
+                break
+            parts.append(stripped)
+    return " ".join(parts).strip()
+
+
+def _extract_note_metadata(lines: list[str]) -> dict:
+    """Extract Published, Estimated Reading Time, and Tags from a .. note:: metadata block."""
+    meta: dict = {}
+    in_note = False
+    collecting_tags = False
+    tag_parts: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        if not in_note:
+            if stripped == ".. note::":
+                in_note = True
+            continue
+        if stripped and not line.startswith(" "):
+            break
+        if not stripped:
+            continue
+        if stripped.startswith(("* ", "- ")):
+            collecting_tags = False
+            item = stripped[2:].strip()
+            if item.startswith("**Published:**"):
+                meta["date"] = item[len("**Published:**") :].strip()
+            elif item.startswith("**Estimated Reading Time:**"):
+                num_m = re.search(r"(\d+)", item)
+                if num_m:
+                    meta["reading_time"] = int(num_m.group(1))
+            elif item.startswith("**Tags:**"):
+                collecting_tags = True
+                rest = item[len("**Tags:**") :].strip()
+                if rest:
+                    tag_parts.append(rest)
+        elif collecting_tags:
+            tag_parts.append(stripped)
+    if tag_parts:
+        raw_tags = " ".join(tag_parts)
+        sep = "•" if "•" in raw_tags else ","
+        parsed_tags = [
+            t.strip("` ").strip() for t in raw_tags.split(sep) if t.strip("` ").strip()
+        ]
+        if parsed_tags:
+            meta["tags"] = parsed_tags
+    return meta
+
+
 def parse_draft(draft_path: Path) -> dict:
     """Extract metadata, title, and body from an .rst draft."""
     raw = draft_path.read_text(encoding="utf-8")
@@ -166,27 +238,29 @@ def parse_draft(draft_path: Path) -> dict:
     if not title:
         title = draft_path.stem.replace("ezsnmp_", "").replace("_", " ").title()
 
-    # Extract field list metadata
+    # Extract metadata from field lists or pre-formatted .. meta:: / .. note:: blocks
+    note_meta = _extract_note_metadata(lines)
+    meta_desc = _extract_meta_description(lines)
     date_str = ""
-    reading_time = 5
-    tags: list[str] = ["Python", "Networking", "SNMP", "ezsnmp"]
-    category = ""
+    reading_time = int(note_meta.get("reading_time", 5))
+    tags: list[str] = list(
+        note_meta.get("tags", ["Python", "Networking", "SNMP", "ezsnmp"])
+    )
 
     date_val = next(
         (
             ln[len(":Date:") :].strip()
-            for ln in raw.splitlines()
+            for ln in lines
             if ln.startswith(":Date:") and ln[len(":Date:") :].strip()
         ),
-        "",
+        note_meta.get("date", ""),
     )
-    if date_m:
-        date_raw = date_m.group(1).strip()
+    if date_val:
         try:
-            dt = datetime.strptime(date_raw, "%Y-%m-%d")
+            dt = datetime.strptime(date_val, "%Y-%m-%d")
             date_str = dt.strftime("%B %d, %Y")
         except ValueError:
-            date_str = date_raw
+            date_str = date_val
 
     time_m = re.search(r"^:Estimated Reading Time:\s*(\d+)", raw, re.MULTILINE)
     if time_m:
@@ -195,18 +269,26 @@ def parse_draft(draft_path: Path) -> dict:
     tags_val = next(
         (
             ln[len(":Tags:") :].strip()
-            for ln in raw.splitlines()
+            for ln in lines
             if ln.startswith(":Tags:") and ln[len(":Tags:") :].strip()
         ),
         "",
     )
-    if tags_m:
-        raw_tags = tags_m.group(1).split(",")
+    if tags_val:
+        raw_tags = tags_val.split(",")
         tags = [t.strip().title() for t in raw_tags if t.strip()]
 
-    # Clean body: strip opening title block, field list (:Date:, :Tags:, etc.) and in-page .. contents::
+    # Clean body: strip leading .. meta::, opening title block, field lists,
+    # leading .. note:: metadata block, and in-page .. contents::
     body_lines: list[str] = []
     i = 0
+    while i < len(lines) and not lines[i].strip():
+        i += 1
+    if i < len(lines) and lines[i].strip() == ".. meta::":
+        i += 1
+        while i < len(lines) and (not lines[i].strip() or lines[i].startswith(" ")):
+            i += 1
+
     # Step 1: skip opening title block (optional overline, title, underline)
     if i < len(lines) and re.match(r"^[=\-~#`^]{4,}$", lines[i].strip()):
         i += 1  # overline
@@ -215,7 +297,7 @@ def parse_draft(draft_path: Path) -> dict:
     if i < len(lines) and re.match(r"^[=\-~#`^]{4,}$", lines[i].strip()):
         i += 1  # underline
 
-    # Step 2: skip field list metadata and .. contents::
+    # Step 2: skip field list metadata, leading .. note:: metadata, and .. contents::
     skip_contents = False
     while i < len(lines):
         line = lines[i]
@@ -225,6 +307,11 @@ def parse_draft(draft_path: Path) -> dict:
             continue
         if re.match(r"^:[A-Za-z0-9 _-]+:.*$", stripped):
             i += 1
+            continue
+        if stripped == ".. note::" and note_meta:
+            i += 1
+            while i < len(lines) and (not lines[i].strip() or lines[i].startswith(" ")):
+                i += 1
             continue
         if stripped.startswith(".. contents::"):
             skip_contents = True
@@ -260,20 +347,21 @@ def parse_draft(draft_path: Path) -> dict:
 
     clean_body = "\n".join(body_lines).strip()
 
-    # Extract first prose paragraph as summary (skipping section headings and directives)
-    summary = ""
-    for paragraph in clean_body.split("\n\n"):
-        p = paragraph.strip()
-        if not p or p.startswith(("=", "-", "~", "..", "*", "#")):
-            continue
-        p_lines = [pl.strip() for pl in p.splitlines() if pl.strip()]
-        # Skip section headings with underlines
-        if any(re.match(r"^[=\-~#`^]{4,}$", pl) for pl in p_lines):
-            continue
-        summary = " ".join(p_lines).strip()
-        if len(summary) > 160:
-            summary = summary[:157].rsplit(" ", 1)[0] + "..."
-        break
+    # Extract summary: prefer .. meta:: :description:, else first prose paragraph
+    summary = meta_desc
+    if not summary:
+        for paragraph in clean_body.split("\n\n"):
+            p = paragraph.strip()
+            if not p or p.startswith(("=", "-", "~", "..", "*", "#")):
+                continue
+            p_lines = [pl.strip() for pl in p.splitlines() if pl.strip()]
+            # Skip section headings with underlines
+            if any(re.match(r"^[=\-~#`^]{4,}$", pl) for pl in p_lines):
+                continue
+            summary = " ".join(p_lines).strip()
+            if len(summary) > 160:
+                summary = summary[:157].rsplit(" ", 1)[0] + "..."
+            break
 
     if not summary:
         summary = f"Practical guide and technical walkthrough for {title}."
