@@ -34,6 +34,10 @@ gh auth refresh -s project
 > When invoking `gh` or `sync_release_project.py` from PowerShell via
 > `wsl -d Ubuntu-24.04`, always use a **login shell** (`bash -l` / `bash -lc`)
 > so `gh` loads `~/.config/gh/hosts.yml` cleanly.
+>
+> - **Inspecting Personal Projects V2**: If `gh project view <N> --owner <user>` fails with `unknown owner type`, query GraphQL directly:
+>   `gh api graphql -f query='query { user(login: "<user>") { projectV2(number: <N>) { id title closed url items(first: 1) { totalCount } } } }'`
+> - **WSL2 `GH_BIN` Export**: Invoke `sync_release_project.py` from a scratch `.sh` script via `wsl -d Ubuntu-24.04 -- bash -l <script>` with `export PATH="$HOME/.local/bin:/usr/local/bin:/usr/bin:/bin"` and `export GH_BIN="$HOME/.local/bin/gh"` so PowerShell quoting never falls back to stale `/usr/bin/gh` (HTTP 401).
 
 *(Labeling still works without `project` scope when `--label-only` is passed.)*
 

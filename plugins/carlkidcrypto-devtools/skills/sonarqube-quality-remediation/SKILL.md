@@ -92,6 +92,9 @@ To achieve and maintain a passing Quality Gate and an **A** grade across all met
 
 Always inspect live SonarCloud API findings to obtain the exact list of issues, affected file paths, line numbers, and rule identifiers before writing fixes. Public repositories do not require authentication, but token authentication via `SONAR_TOKEN` can be supplied if configured.
 
+### 0. Verify Analysis Liveness First (`--check-liveness`)
+Before triaging reported `main` findings or investigating a PR `404` (`Component ... of pull request '...' not found`), run `python3 scripts/sonar_triage.py --repo carlkidcrypto/<repo> --check-liveness` (or query `/api/components/show?component=carlkidcrypto_<repo>`). If `analysisDate` predates recent merged remediation PRs, the reported findings are stale — report the last analysis timestamp and ask the maintainer to toggle **Administration → Analysis Method → Automatic Analysis** off and back on in the SonarCloud UI.
+
 ### 1. Project Quality Gate Status
 Check whether the Quality Gate is passing (`OK`) or failing (`ERROR`) on `main` or on an open PR:
 

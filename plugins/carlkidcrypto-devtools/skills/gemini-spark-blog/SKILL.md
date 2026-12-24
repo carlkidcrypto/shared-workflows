@@ -40,7 +40,7 @@ Google Drive for Desktop synchronizes cloud folders locally under:
 # Windows: G:\My Drive\Auto Blog Posts\
 # WSL2:    /mnt/g/My Drive/Auto Blog Posts
 ```
-Set `GOOGLE_DRIVE_BLOG_DIR` to override the auto-detected path (required on Windows/WSL2 if the default mount is not detected).
+Set `GOOGLE_DRIVE_BLOG_DIR` to override the auto-detected path (required on Windows/WSL2 if the default mount is not detected). When `/mnt/g/My Drive/Auto Blog Posts` is unmounted in WSL2, stage pending `.rst` drafts from `G:\My Drive\Auto Blog Posts\` into a scratch folder via PowerShell, run ingestion in WSL2 with `GOOGLE_DRIVE_BLOG_DIR`, and copy generated `<stem> - POSTED.rst` markers back to `G:\My Drive\Auto Blog Posts\` via PowerShell.
 
 > [!WARNING]
 > **Never read or edit `.gdoc` files directly.** Google Docs files (e.g. `ezsnmp Blog Topic Tracker.gdoc`) are cloud pointer shortcuts; local filesystem calls fail with `ERROR_INVALID_FUNCTION` (`[Errno 22] Invalid argument`). Communicate status back exclusively via the `- POSTED.rst` signal file (Step 6).
@@ -177,7 +177,9 @@ Before committing or opening a pull request, run all verification and test suite
 ```bash
 # 1. Test and validate all example code snippets in the blog post(s)
 # Validates Python syntax, ezsnmp API compliance, bash/YAML syntax, and executes mock test harness
-python3 .agents/skills/gemini-spark-blog/scripts/validate_blog_code.py --post <slug>
+# Always run the worktree's `.github/scripts/validate_blog_code.py` (not the copy under `shared-workflows/`, which resolves `source/blog` relative to `__file__`)
+# and normalize `- **Published:**` bullets in pre-formatted drafts to `* **Published:**` for `audit_blog_posts.py`.
+python3 .github/scripts/validate_blog_code.py --post <slug>
 
 # Or validate all posts across the repository:
 python3 .agents/skills/gemini-spark-blog/scripts/validate_blog_code.py
@@ -397,6 +399,9 @@ python3 .agents/skills/gemini-spark-blog/scripts/sync_drive_post.py --rebase-sta
 ```
 
 See [references/stacked_pr_merging_guide.md](./references/stacked_pr_merging_guide.md) for full technical details.
+
+### Restacking Unstacked Blog PRs
+When multiple open blog PRs target `main`, merge them sequentially bottom-up (`main` ← PR1 ← PR2 ← …) using `git merge` + `gh pr edit <N> --base <parent>`, keeping the newer card/toctree entry on top in `source/blog/index.rst` and `source/blog/category-*.rst`. Always anchor conflict-marker checks at line start (`^(<<<<<<< |=======$|>>>>>>> )`) so RST `===` heading underlines never false-match.
 
 ---
 
