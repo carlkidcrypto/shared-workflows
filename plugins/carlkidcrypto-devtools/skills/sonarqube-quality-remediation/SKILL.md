@@ -471,6 +471,7 @@ Before handing off the pull request to the maintainer, verify every step in this
 ## References
 
 - [references/docker-security-hardening.md](references/docker-security-hardening.md) — Verified remediations for SonarCloud Docker supply-chain rules (`docker:S8482`, `S8541`, `S8543`, `S8544`, `S6505`, `S6506`), official `node:<major>-slim` base images, pinned multi-stage `ghcr.io/astral-sh/uv`, and universal hashed `docker/requirements.txt`.
+- [references/python_taint_and_oidc.md](references/python_taint_and_oidc.md) — Secretless OIDC CI (`reusable_sonarqube.yml` + `--cov` directory completeness) and verified taint-breaking patterns for `pythonsecurity:S8705` (positive allowlists, shared `_cmd_security.py`, `curl -K -`) and `pythonsecurity:S8707` (unrolled `realpath` + `startswith` dual-root guards).
 
 
 ---

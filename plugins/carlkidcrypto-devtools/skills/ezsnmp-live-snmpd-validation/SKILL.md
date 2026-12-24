@@ -68,3 +68,12 @@ pytest -q python_tests/
 
 - If MSVC (`cl.exe`), `swig.exe`, and a local `snmpd.exe` are not installed on the Windows host, verify Windows live `snmpd.exe` parity via the `build-and-integration-test (windows-latest, 3.14)` GitHub Actions job (`integration_tests.yml`).
 - Never bypass Windows 11 Smart App Control when testing Windows binaries locally.
+
+---
+
+## 6. Backwards Compatibility, `-P` Reloads & Property Regression Checklist
+
+- **Python-Only Shipped-API Backwards Compatibility**: Preserve backwards compatibility **only in the Python layer** (`ezsnmp/session.py`) and **only for APIs/options that have already shipped in a stable release** (e.g., legacy 24 positional parameters with `DeprecationWarning` and `Session(**kwargs)`). Do **not** carry legacy backwards-compat shims in C++ (`SessionBase(SessionOptions const&)` + `SessionBase::from_options()`) or for unshipped Python options.
+- **Update `SESSION_PROPERTIES` on Every New Property**: Whenever adding a new `SessionBase` / `Session` property, update `SESSION_PROPERTIES` in `python_tests/test_perf_regressions.py` (`test_1581_native_sessionbase_descriptors_and_special_methods` asserts `len(s.to_dict()) == len(SESSION_PROPERTIES)` and native C `tp_getset` descriptors) in the same commit.
+- **`-P` MIB Parser Reloads (`shutdown_mib()` + `netsnmp_init_mib()`)**: Serialize reloads under `g_netsnmp_lifecycle_mutex` → `g_netsnmp_mib_mutex`, reload only when `SessionMibParserOptions` differs from `g_active_mib_parser_options`, clear `NETSNMP_DS_LIB_MIB_*` flags in `clear_net_snmp_library_data()`, and verify 0 definite leaks under `valgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=1`.
+- **Fast Stacked-Worktree Builds**: When validating stacked `ezsnmp` PRs locally, symlink `third_party/net-snmp-install` from a sibling worktree to skip rebuilding Net-SNMP 5.10 from source (~2 min saved per worktree), and remove the symlink before committing.
