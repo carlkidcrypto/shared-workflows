@@ -102,7 +102,18 @@ def test_missing_sentinels_returns_error(tmp_path: Path) -> None:
 def test_resolve_within_base_rejects_escape(tmp_path: Path) -> None:
     base = tmp_path / "workspace"
     base.mkdir()
-    outside = tmp_path / "outside"
-    outside.mkdir()
     with pytest.raises(ValueError, match="escapes base directory"):
-        MOD._resolve_within_base(outside, base)
+        MOD._resolve_within_base(Path("/etc/hosts"), base)
+
+
+def test_main_succeeds_and_handles_missing_sentinels(tmp_path: Path) -> None:
+    docs = tmp_path / "docs"
+    docs.mkdir()
+    (docs / "html_v1.0.0").mkdir()
+    index_rst = tmp_path / "index.rst"
+    _write_index(index_rst)
+    assert MOD.main(["--docs-dir", str(docs), "--landing-index", str(index_rst)]) == 0
+
+    bad_index = tmp_path / "bad.rst"
+    bad_index.write_text("missing sentinels\n", encoding="utf-8")
+    assert MOD.main(["--docs-dir", str(docs), "--landing-index", str(bad_index)]) == 1
