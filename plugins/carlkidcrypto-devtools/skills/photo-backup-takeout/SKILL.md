@@ -28,7 +28,30 @@ On the backup network share (`\\<nas-host>\public\photos\`, discoverable via `ne
 
 ---
 
-## 2. Backed-Up Legacy PowerShell Scripts
+## 2. Recommended Unified Script (`Sync-PhotosToArchive.ps1`)
+
+Use [Sync-PhotosToArchive.ps1](scripts/Sync-PhotosToArchive.ps1) (Windows PowerShell 5.1 & PowerShell 7+ compatible) for all new backups and merges:
+
+```powershell
+# Dry-run (-WhatIf) a staged folder or raw uploads directory:
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Sync-PhotosToArchive.ps1 `
+  -SourcePath "\\<nas-host>\public\photos\uploads\web" `
+  -ArchiveRoot "\\<nas-host>\public\photos\photos_merged" -WhatIf
+
+# Stream Google Takeout .zip archives directly from Google Drive into 000-FFF shards:
+powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Sync-PhotosToArchive.ps1 `
+  -SourcePath "G:\My Drive\Takeout\takeout-2026*.zip" `
+  -ArchiveRoot "\\<nas-host>\public\photos\photos_merged" `
+  -ZipSubpathFilter "Takeout/Google Photos/"
+```
+
+- Non-destructive **Copy** by default (pass `-Move` only when moving regular files).
+- Streams `.zip` entries in memory to compute SHA-256 and skips duplicates before writing a single byte to the NAS.
+- Excludes `.json`, `.ps1`, `.txt`, `.db`, `.ini`, `.ds_store`, and 0-byte files via explicit `HashSet` filtering (avoids the PowerShell 5.1 `Get-ChildItem -LiteralPath -Exclude` bug).
+
+---
+
+## 3. Backed-Up Legacy PowerShell Scripts
 
 Verbatim backups of the original PowerShell scripts live under `scripts/legacy/`:
 
@@ -52,6 +75,7 @@ Before running an end-of-year backup, account for these caveats in the legacy sc
 - **Fixed 3-char shard invariant (`000`–`FFF`)**: `photos_merged\` is already sharded at depth `N = 3` (uppercase hex). Do **not** run `A-Rename-To-Hash.ps1` directly inside `photos_merged\` on a small incremental batch — its dynamic `N` calculation will pick `N = 1` or `N = 2` (`00`–`FF`), creating mismatched shard folders.
 - **Hardcoded destination & auto-delete in `Flatten-Takeout-Photos.ps1`**: `$DestinationDirName` is hardcoded to a 2025 folder name, and source folders are deleted automatically (`Remove-Item -Recurse -Force`). Prefer non-destructive `-WhatIf` / dry-run first and delete archives only after verifying counts.
 - **`HashMover.ps1` edge cases**:
+  - **Self-moving `.ps1` bug**: `Get-ChildItem -LiteralPath $SourceRoot -File -Exclude "*.ps1"` silently ignores `-Exclude` in Windows PowerShell 5.1 when `-LiteralPath` is used without `-Recurse`, causing `HashMover.ps1` to hash, rename, and move `.ps1` scripts (including itself) into shard folders.
   - Checks `$FileNameNoExt.Length -ne 64` instead of `^[0-9A-Fa-f]{64}$`.
   - Does not check whether `$NewFilePath` already exists in the root before `Rename-Item` (two identical unhashed files in the same root trigger `HASH_ERROR`).
   - Does not exclude `*.json` sidecars or 0-byte files on its own.
