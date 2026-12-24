@@ -124,6 +124,7 @@ Manual equivalent sequence:
    - **Versioned `clang-format` on Ubuntu/WSL2**: Check `clang-format-20`, `clang-format-19`, `clang-format-18`, and `clang-format` (preferring the version matching CI, currently `clang-format-20`) rather than skipping formatting when unversioned `clang-format` is absent, so CI never has to open `auto-clangformat-*` PRs.
 3. **TypeScript / JavaScript / C# formatting & linting** (when applicable):
    - TypeScript / Matterbridge (`purpleair-matterbridge`): `npm run lint` (`oxlint`), `npm run format:check` / `npm run format` (`oxfmt`), `npm run typecheck` (`tsc`), `npm test` (`vitest run`), `npm run build` (`tsc`).
+     - **In-Container Full Peer-Dep Validation (WSL2 + Docker Desktop)**: Docker Desktop on Windows 11 is directly callable from WSL2 (`Ubuntu-24.04`). For plugins whose peer dependency (`matterbridge`) is installed globally in the container rather than in `devDependencies`, build the image locally and run `npm run typecheck` + `npx vitest run` inside it by copying the worktree to `/tmp/test-work` (preventing container non-root `EACCES` on bind-mounted host files) and symlinking `/opt/matterbridge/lib/node_modules/matterbridge`.
    - JavaScript / JSON (SWIG bindings): `npx prettier --check "javascript/**/*.{js,json}"` (format with `--write`).
    - C# (SWIG bindings): `csharpier check csharp/` (format with `csharpier format csharp/`).
 4. **GitHub Actions workflows**:
