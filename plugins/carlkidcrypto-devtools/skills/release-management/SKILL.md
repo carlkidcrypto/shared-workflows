@@ -89,6 +89,7 @@ Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight
 2. **Create Release Worktree**: `git worktree add -b chore/bump-v<version> ../wt-<repo>-release-v<version> origin/main`.
 3. **Execute Version Bump & Upstream Dependency Audit**:
    - Run `./release_tools/release.sh <version>`.
+   - **Mandatory Post-`release.sh` Diff Audit (Shared-Date Dependencies & Numeric Assertions)**: Always inspect `git diff` immediately after `./release_tools/release.sh <version>`. If an upstream pinned dependency (e.g., `purpleair-data-logger==YYYY.M.D` in `docker/requirements.txt` with `--require-hashes`, plus its verification examples in `README.rst` / `TROUBLESHOOTING-WINDOWS-WSL.md`) shares the same CalSemVer date as the repo being bumped, revert those unintended replacements so `--require-hashes` Docker builds do not break. Also check for integer/numeric version assertions (e.g., Matter `softwareVersion` `20261220` -> `20261221` in `vitest/purpleair-endpoint.test.ts`) that dotted-string replacement misses.
    - **Data Logger Upstream Dependency Bump (`ezsnmp_data_logger` / `purpleair_data_logger`)**: Check latest published upstream tag (`ezsnmp` / `purpleair_api`) and sync `pyproject.toml`, `setup.cfg`, `CMakeLists.txt`, `requirements*.txt`, `src/version.cpp`, `include/*/version.h`, `tools/prepare_*`, tests, docs, and CI pins. Keep upstream pins at the latest **published** tag until an upstream release actually ships, and revert accidental replacements in immutable `analysis/data/*.csv`.
    - **Stable Promotion**: When promoting to `YYYY.M.D`, update PyPI classifier to `"Development Status :: 5 - Production/Stable"` and remove stale `--pre` / alpha phrasing.
    - Ensure `.nojekyll` exists for GitHub Pages and `software_requirements.rst` stays <= 80 chars/line.
@@ -107,7 +108,7 @@ Guarantees: atomic multi-language manifest sync (`to_semver()`), pre/post-flight
 
 - **Same-Day `.1` Suffix**: Use `YYYY.M.D.1` (e.g. `2026.11.19.1`) for same-day hotfixes.
 - **Versioned Docs Pruning**: Wire `carlkidcrypto/shared-workflows/actions/update-versioned-docs@<40-char-sha>` in Sphinx release workflows to normalize `html_V*` -> `html_v*`, prune superseded prerelease dirs (`html_v*a*`, `b*`, `rc*`) on stable releases, and refresh `VERSION_LIST_START`/`END`.
-- **Deterministic Release Notes Backfill (HTTP 429 Fallback & Multi-Language Packages)**: Run `git fetch origin --tags` inside the target repo checkout (or a detached worktree checked out at the release tag so manifests match the tagged release), then:
+- **Deterministic Release Notes Backfill (HTTP 429 Fallback & Multi-Language Packages)**: Run `git fetch origin tag <tag> --no-tags` inside the target repo checkout (avoiding `git fetch origin --tags` clobber errors on re-tagged historical tags) and create a detached worktree checked out at `<tag>` so manifests match the tagged release, then:
   ```bash
   python3 <workspace_root>/shared-workflows/scripts/generate_release_notes.py \
     --repo carlkidcrypto/<repo> --tag <tag> --publish
