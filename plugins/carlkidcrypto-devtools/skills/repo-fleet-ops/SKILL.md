@@ -82,10 +82,11 @@ For each open `-> main` PR whose `origin/<head>` is behind `origin/main`:
 ```bash
 python3 scripts/bump_shared_workflows_sha.py --dry-run
 python3 scripts/bump_shared_workflows_sha.py --repo ezsnmp --apply --commit --compile-gh-aw --prune-old-aw-imports
-python3 scripts/bump_shared_workflows_sha.py --apply --compile-gh-aw --prune-old-aw-imports --open-prs
+python3 scripts/bump_shared_workflows_sha.py --branch chore/bump-shared-workflows-<short-sha> --apply --compile-gh-aw --prune-old-aw-imports --open-prs
 ```
 
 - Resolves the 40-character SHA of `carlkidcrypto/shared-workflows` via `git rev-parse` (or `gh api` fallback).
+- Always pass a unique `--branch chore/bump-shared-workflows-<short-sha>` when opening fresh bump PRs so it does not collide with a leftover local `chore/bump-shared-workflows-sha` branch from a prior run.
 - Scans `.github/workflows/*.yml`, `.github/actions/*/action.yml`, and `.github/workflows/*.md` for `carlkidcrypto/shared-workflows...@<sha>`.
 - With `--apply`, creates `<workspace_root>/wt-<repo>-bump-sha` from `origin/main`, updates pins in place, optionally commits (`--commit`), or runs `actionlint`, pushes, opens PRs against `main`, and prunes worktrees (`--open-prs`).
 - **Always Compile `gh-aw` When `.md` Workflows Change (`--compile-gh-aw`)**: Whenever `.github/workflows/*.md` files are modified during a `shared-workflows` SHA bump, **always** pass `--compile-gh-aw --prune-old-aw-imports` (or run `gh aw upgrade && gh aw compile --validate` in the worktree and commit updated `*.lock.yml`, `.github/aw/actions-lock.json`, and `.github/aw/imports/<owner>/<repo>/<new-sha>/` in the same commit). Skipping compilation leaves `.lock.yml` frontmatter hashes out of sync and triggers `[aw] ...: has stale lock file` (`stale_lock_file_failed`) failures across the fleet.
