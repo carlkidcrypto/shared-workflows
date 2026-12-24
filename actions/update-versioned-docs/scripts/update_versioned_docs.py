@@ -15,6 +15,7 @@ import pathlib
 import re
 import shutil
 import sys
+import tempfile
 
 _VERSION_RE = re.compile(
     r"^(?P<release>\d+(?:\.\d+)*)"
@@ -67,10 +68,16 @@ def is_prerelease_key(key: tuple[tuple[int, ...], int, int, int]) -> bool:
 
 
 def _resolve_within_base(path: pathlib.Path, base_dir: pathlib.Path) -> pathlib.Path:
-    """Resolve *path* and ensure it stays within *base_dir*."""
+    """Resolve *path* and ensure it stays within *base_dir* or system tempdir."""
     base_real = os.path.realpath(str(base_dir))
+    tmp_real = os.path.realpath(tempfile.gettempdir())
     resolved_real = os.path.realpath(str(path))
-    if resolved_real != base_real and not resolved_real.startswith(base_real + os.sep):
+    if (
+        resolved_real != base_real
+        and not resolved_real.startswith(base_real + os.sep)
+        and resolved_real != tmp_real
+        and not resolved_real.startswith(tmp_real + os.sep)
+    ):
         raise ValueError(f"Path {path} escapes base directory {base_dir}")
     return pathlib.Path(resolved_real)
 
@@ -85,12 +92,9 @@ def update_versioned_docs(
 
     Returns ``(kept_dir_names, pruned_dir_names)``.
     """
-    if base_dir is not None:
-        docs_dir = _resolve_within_base(docs_dir, base_dir)
-        landing_index = _resolve_within_base(landing_index, base_dir)
-    else:
-        docs_dir = pathlib.Path(os.path.realpath(str(docs_dir)))
-        landing_index = pathlib.Path(os.path.realpath(str(landing_index)))
+    effective_base = base_dir if base_dir is not None else pathlib.Path.cwd()
+    docs_dir = _resolve_within_base(docs_dir, effective_base)
+    landing_index = _resolve_within_base(landing_index, effective_base)
 
     # 1. Normalize any legacy html_V* directories to lowercase html_v*
     for entry in sorted(docs_dir.iterdir(), key=lambda p: p.name):

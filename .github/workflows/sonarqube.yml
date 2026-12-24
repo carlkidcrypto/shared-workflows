@@ -29,3 +29,4 @@ jobs:
       extra-args: >-
         -Dsonar.python.coverage.reportPaths=coverage.xml
         -Dsonar.exclusions=**/tests/**
+        -Dsonar.coverage.exclusions=**/*.ps1,**/tests/**
