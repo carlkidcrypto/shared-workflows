@@ -18,6 +18,7 @@ Standardized, non-destructive scripts for multi-repository maintenance across th
 - **Isolate all edits in worktrees** (`<workspace_root>/wt-<repo>-<task>`), and prune worktrees when finished.
 - **No personal paths** in committed files or scripts (use `$HOME`, `<workspace_root>`, or CLI flags).
 - **Windows / WSL2 Workspace Root Override**: On Windows 11 + WSL2 (`Ubuntu-24.04`), set `WORKSPACE_ROOT=$HOME/Github` (or pass `--root`) when running fleet scripts whose default workspace path targets macOS `~/Documents/GitHub`.
+- **Multi-Agent PR & Mirror Coordination**: Before committing or pushing changes to `shared-workflows`, inspect both active sibling worktrees (`git worktree list` + read-only `git status -s`) and open PR file lists (`gh pr list --state open --json number,headRefName,files`) to drop or defer overlapping edits. Reserve `robocopy /MIR` for post-merge `origin/main` refreshes; while sibling PRs are in flight, copy only your modified files (or run `robocopy /E /XC /XN /XO` without `/MIR`) so sibling files in the local mirror are preserved.
 
 ---
 
