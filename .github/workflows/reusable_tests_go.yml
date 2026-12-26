@@ -1,0 +1,209 @@
+---
+name: Reusable Go Tests
+
+on:
+  workflow_call:
+    inputs:
+      os-list:
+        description: JSON array of runner OS labels
+        required: false
+        type: string
+        default: '["ubuntu-latest", "macos-latest"]'
+      go-versions:
+        description: JSON array of Go versions to test
+        required: false
+        type: string
+        default: '["1.22", "1.23"]'
+      working-directory:
+        description: Working directory containing the Go module and tests
+        required: false
+        type: string
+        default: '.'
+      cache-dependency-path:
+        description: Path to go.sum used for actions/setup-go dependency caching
+        required: false
+        type: string
+        default: 'go.sum'
+      setup-linux:
+        description: Optional shell command to install system dependencies on Linux
+        required: false
+        type: string
+        default: ''
+      setup-macos:
+        description: Optional shell command to install system dependencies on macOS
+        required: false
+        type: string
+        default: ''
+      setup-windows:
+        description: Optional PowerShell command to install system dependencies on Windows
+        required: false
+        type: string
+        default: ''
+      pre-build-cmd:
+        description: Optional bash command run from repository root before running Go tests
+        required: false
+        type: string
+        default: ''
+      install-go-junit-report:
+        description: Whether to install go-junit-report/v2 before running Go tests
+        required: false
+        type: boolean
+        default: true
+      test-cmd:
+        description: Bash command run in working-directory to execute Go tests and produce coverage/JUnit reports
+        required: false
+        type: string
+        default: >-
+          set +e;
+          go test -v -coverprofile=coverage.out ./... > test-output.txt;
+          test_rc=$?;
+          set -e;
+          cat test-output.txt;
+          go-junit-report -in test-output.txt -set-exit-code -out "go-test-results_${MATRIX_OS}_${MATRIX_GO_VERSION}.xml";
+          exit "${test_rc}"
+      upload-codecov:
+        description: Whether to upload coverage reports to Codecov
+        required: false
+        type: boolean
+        default: true
+      coverage-files:
+        description: Coverage report file path or glob for Codecov
+        required: false
+        type: string
+        default: 'coverage.out'
+      coverage-flags:
+        description: Comma-separated Codecov flags for coverage upload
+        required: false
+        type: string
+        default: 'go'
+      publish-test-results:
+        description: Whether to upload JUnit XML artifacts and publish PR unit test results
+        required: false
+        type: boolean
+        default: true
+      test-results-path:
+        description: Path or glob for JUnit XML test result files to upload as artifacts
+        required: false
+        type: string
+        default: 'go-test-results_*.xml'
+      test-results-check-name:
+        description: Check run and PR comment title for published test results
+        required: false
+        type: string
+        default: 'Go Test Results'
+      timeout-minutes:
+        description: Job timeout in minutes
+        required: false
+        type: number
+        default: 16
+    secrets:
+      CODECOV_TOKEN:
+        description: Optional Codecov upload token
+        required: false
+
+jobs:
+  test:
+    name: Go ${{ matrix.go-version }} on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: ${{ inputs.timeout-minutes }}
+    permissions:
+      contents: read
+    env:
+      HAS_CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN != '' }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.os-list) }}
+        go-version: ${{ fromJSON(inputs.go-versions) }}
+    steps:
+      - name: Check out repository code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+
+      - name: Set up Go ${{ matrix.go-version }}
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5  # v7.1.0
+        with:
+          go-version: ${{ matrix.go-version }}
+          cache-dependency-path: ${{ inputs.cache-dependency-path }}
+
+      - name: Install system dependencies
+        if: >-
+          ${{ (runner.os == 'Linux' && inputs.setup-linux != '') ||
+          (runner.os == 'macOS' && inputs.setup-macos != '') ||
+          (runner.os == 'Windows' && inputs.setup-windows != '') }}
+        uses: carlkidcrypto/os-specific-runner@a1c2826bec47cd09d54cd4991735843fb9ce3d74  # v2026.12.10-beta.0
+        with:
+          linux: ${{ inputs.setup-linux }}
+          macos: ${{ inputs.setup-macos }}
+          windows: ${{ inputs.setup-windows }}
+
+      - name: Run pre-build command
+        if: ${{ inputs.pre-build-cmd != '' }}
+        shell: bash
+        env:
+          PRE_BUILD_CMD: ${{ inputs.pre-build-cmd }}
+          MATRIX_OS: ${{ matrix.os }}
+          MATRIX_GO_VERSION: ${{ matrix.go-version }}
+        run: |
+          set -euo pipefail
+          eval "${PRE_BUILD_CMD}"
+
+      - name: Install go-junit-report
+        if: ${{ inputs.install-go-junit-report }}
+        shell: bash
+        run: go install github.com/jstemmer/go-junit-report/v2@latest
+
+      - name: Run Go tests
+        shell: bash
+        working-directory: ${{ inputs.working-directory }}
+        env:
+          TEST_CMD: ${{ inputs.test-cmd }}
+          MATRIX_OS: ${{ matrix.os }}
+          MATRIX_GO_VERSION: ${{ matrix.go-version }}
+        run: |
+          set -euo pipefail
+          eval "${TEST_CMD}"
+
+      - name: Upload coverage reports to Codecov
+        if: ${{ inputs.upload-codecov && env.HAS_CODECOV_TOKEN == 'true' }}
+        uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+        with:
+          token: ${{ secrets.CODECOV_TOKEN }}
+          files: ${{ inputs.coverage-files }}
+          flags: ${{ inputs.coverage-flags }}
+          name: go-${{ matrix.go-version }}-${{ matrix.os }}
+          fail_ci_if_error: false
+
+      - name: Upload Go test results
+        if: ${{ always() && inputs.publish-test-results }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: go-test-results_${{ matrix.os }}_${{ matrix.go-version }}
+          path: ${{ inputs.test-results-path }}
+          if-no-files-found: ignore
+
+  publish-test-results:
+    name: Publish Go Test Results
+    runs-on: ubuntu-latest
+    timeout-minutes: 16
+    needs: test
+    permissions:
+      contents: read
+      checks: write
+      pull-requests: write
+    if: ${{ always() && inputs.publish-test-results && github.event_name == 'pull_request' && needs.test.result != 'skipped' }}
+    steps:
+      - name: Download all Go test results
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          pattern: go-test-results_*
+          path: test-results
+          merge-multiple: false
+
+      - name: Publish Go test results
+        uses: EnricoMi/publish-unit-test-result-action@7622c5bf3d112a72ab4fa3951c2aa5723d8ab92d  # v2.25.0
+        with:
+          files: test-results/**/*.xml
+          check_name: ${{ inputs.test-results-check-name }}
+          comment_title: ${{ inputs.test-results-check-name }}
