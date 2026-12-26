@@ -41,8 +41,58 @@ on:
         required: false
         type: boolean
         default: false
+      use-shared-wheel-action:
+        description: Use shared-workflows actions/build-wheels composite action instead of inline cibuildwheel
+        required: false
+        type: boolean
+        default: false
+      wheel-obj-cache-dir:
+        description: Optional object cache directory name under runner.temp when use-shared-wheel-action is true
+        required: false
+        type: string
+        default: ''
+      wheel-obj-cache-hash:
+        description: Cache key hash suffix for the optional object cache when use-shared-wheel-action is true
+        required: false
+        type: string
+        default: ''
+      wheel-prepare-windows-netsnmp:
+        description: Whether to run prepare-windows-netsnmp on Windows runners when use-shared-wheel-action is true
+        required: false
+        type: boolean
+        default: false
+      wheel-net-snmp-version:
+        description: Net-SNMP version for Windows wheel builds when use-shared-wheel-action is true
+        required: false
+        type: string
+        default: '5.10.rc1'
+      wheel-net-snmp-sha256:
+        description: Expected SHA256 for Windows Net-SNMP archive when use-shared-wheel-action is true
+        required: false
+        type: string
+        default: 'a81b239f877910af4959c16e6c71872bd10507404d00650b7cba28df9ce0bb20'
+      wheel-install-delvewheel:
+        description: Whether to install delvewheel on Windows runners when use-shared-wheel-action is true
+        required: false
+        type: boolean
+        default: false
+      wheel-macos-deployment-target-from-build-utils:
+        description: Whether to resolve MACOSX_DEPLOYMENT_TARGET via build_utils.py when use-shared-wheel-action is true
+        required: false
+        type: boolean
+        default: false
+      wheel-requirements-file:
+        description: Path to requirements file to install before running cibuildwheel when use-shared-wheel-action is true
+        required: false
+        type: string
+        default: 'requirements.txt'
+      wheel-artifact-prefix:
+        description: Prefix for uploaded wheel artifact names
+        required: false
+        type: string
+        default: 'cibw-wheels'
       cibuildwheel-version:
-        description: cibuildwheel version to install when use-local-wheel-action is false
+        description: cibuildwheel version to install when use-local-wheel-action and use-shared-wheel-action are false
         required: false
         type: string
         default: '4.3.5'
@@ -177,31 +227,52 @@ jobs:
           cibw-build: ${{ matrix.cibw-build || '*' }}
           label: ${{ matrix.label || matrix.arch || matrix.os }}
 
+      - name: Build and upload wheels via shared composite action
+        if: ${{ !inputs.use-local-wheel-action && inputs.use-shared-wheel-action }}
+        uses: carlkidcrypto/shared-workflows/actions/build-wheels@8253c5e0523d24977a78b9686525c50c2259d05c
+        with:
+          os: ${{ matrix.os }}
+          arch: ${{ matrix.arch || '' }}
+          job-index: ${{ strategy.job-index }}
+          cibw-build: ${{ matrix.cibw-build || '*' }}
+          label: ${{ matrix.label || matrix.arch || matrix.os }}
+          python-version: ${{ inputs.python-version }}
+          requirements-file: ${{ inputs.wheel-requirements-file }}
+          package-subdir: ${{ inputs.package-subdir }}
+          obj-cache-dir: ${{ inputs.wheel-obj-cache-dir }}
+          obj-cache-hash: ${{ inputs.wheel-obj-cache-hash }}
+          prepare-windows-netsnmp: ${{ inputs.wheel-prepare-windows-netsnmp }}
+          net-snmp-version: ${{ inputs.wheel-net-snmp-version }}
+          net-snmp-sha256: ${{ inputs.wheel-net-snmp-sha256 }}
+          install-delvewheel: ${{ inputs.wheel-install-delvewheel }}
+          macos-deployment-target-from-build-utils: ${{ inputs.wheel-macos-deployment-target-from-build-utils }}
+          artifact-prefix: ${{ inputs.wheel-artifact-prefix }}
+
       - name: Set up Python
-        if: ${{ !inputs.use-local-wheel-action }}
+        if: ${{ !inputs.use-local-wheel-action && !inputs.use-shared-wheel-action }}
         uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0  # v7.1.0
         with:
           python-version: ${{ inputs.python-version }}
           cache: 'pip'
 
       - name: Install cibuildwheel
-        if: ${{ !inputs.use-local-wheel-action }}
+        if: ${{ !inputs.use-local-wheel-action && !inputs.use-shared-wheel-action }}
         shell: bash
         run: |
           python -m pip install --only-binary ":all:" "cibuildwheel==${{ inputs.cibuildwheel-version }}"
 
       - name: Build wheels with cibuildwheel
-        if: ${{ !inputs.use-local-wheel-action }}
+        if: ${{ !inputs.use-local-wheel-action && !inputs.use-shared-wheel-action }}
         shell: bash
         env:
           CIBW_BUILD: ${{ matrix.cibw-build || '*' }}
         run: python -m cibuildwheel "${{ inputs.package-subdir }}" --output-dir dist/
 
       - name: Upload wheel artifacts
-        if: ${{ !inputs.use-local-wheel-action }}
+        if: ${{ !inputs.use-local-wheel-action && !inputs.use-shared-wheel-action }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
-          name: cibw-wheels-${{ matrix.os }}-${{ matrix.arch || matrix.os }}-${{ strategy.job-index }}
+          name: ${{ inputs.wheel-artifact-prefix }}-${{ matrix.os }}-${{ matrix.arch || matrix.os }}-${{ strategy.job-index }}
           path: dist/*.whl
           retention-days: ${{ inputs.artifact-retention-days }}
 
@@ -282,7 +353,7 @@ jobs:
         if: ${{ inputs.build-mode == 'cibuildwheel' }}
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
         with:
-          pattern: cibw-wheels-*
+          pattern: ${{ inputs.wheel-artifact-prefix }}-*
           merge-multiple: true
           path: dist/
 
