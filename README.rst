@@ -34,6 +34,7 @@ Reusable Workflows (``.github/workflows/``)
 - ``reusable_sphinx_build.yml``: Python 3.14 Sphinx HTML build with pip caching, optional Doxygen, versioned docs, landing page, blog audit, ``.nojekyll``, and GitHub Pages deployment.
 - ``reusable_auto_changelog.yml``: Deterministic ``git-chglog`` changelog updater and PR creator.
 - ``reusable_tests_cpp_native.yml``: Multi-OS (``ubuntu-latest`` / ``macos-latest``) C++ native build and test runner (Meson or CMake) with optional ``snmpd`` and Codecov upload.
+- ``reusable_tests_cpp_asan.yml``: Parameterized C++ AddressSanitizer (ASan) + UndefinedBehaviorSanitizer (UBSan) build and test runner supporting Meson and CMake with optional ``snmpd`` and LSan suppressions.
 - ``reusable_tests_python.yml``: Multi-OS / multi-Python-version ``pytest`` runner with optional third-party checkout, setup command, Codecov coverage upload, and JUnit test results upload.
 - ``reusable_swig_multilang.yml``: Multi-OS SWIG 4.x binding generator for Python, JavaScript, C#, and Go.
 - ``reusable_docker_publish.yml``: Docker Buildx multi-registry (Docker Hub + GHCR) image builder and publisher with GitHub Actions layer caching.
