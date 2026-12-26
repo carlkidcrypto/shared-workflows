@@ -41,6 +41,7 @@ Reusable Workflows (``.github/workflows/``)
 - ``reusable_npm_publish.yml``: Node.js 24+ npm build, test, pack, and OIDC Trusted Publishing (``--provenance --access public``, no ``NPM_TOKEN`` required once configured).
 - ``reusable_nuget_publish.yml``: Optional multi-OS C# native runtime matrix, ``dotnet pack``, and NuGet.org OIDC Trusted Publishing (plus optional GitHub Packages push).
 - ``reusable_winget_publish.yml``: WinGet manifest generation, ``winget validate`` check, artifact upload, and ``wingetcreate`` PR submission.
+- ``reusable_desktop_publish.yml``: Multi-OS (Linux/macOS/Windows) desktop app packaging (PyInstaller/EXE/MSIX/DMG/DEB/RPM), optional smoke testing, SHA-256/GPG checksums, SLSA build provenance attestation, and GitHub Release asset upload.
 
 Composite Actions (``actions/``)
 --------------------------------
