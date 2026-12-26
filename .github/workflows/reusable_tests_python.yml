@@ -45,10 +45,65 @@ on:
         type: string
         default: 'coverage.xml'
       coverage-flags:
-        description: Comma-separated Codecov flags for coverage upload
+        description: Comma-separated Codecov flags for coverage and test result uploads
         required: false
         type: string
         default: 'python_code'
+      codecov-flags:
+        description: Optional alias/override for coverage-flags passed to Codecov coverage and test_results uploads
+        required: false
+        type: string
+        default: ''
+      codecov-always:
+        description: Whether to run Codecov upload steps even if previous steps fail
+        required: false
+        type: boolean
+        default: true
+      checkout-submodules:
+        description: Submodules checkout mode passed to actions/checkout (e.g. 'true' or 'recursive')
+        required: false
+        type: string
+        default: ''
+      setup-linux:
+        description: Optional Linux setup commands run via carlkidcrypto/os-specific-runner before install
+        required: false
+        type: string
+        default: ''
+      setup-macos:
+        description: Optional macOS setup commands run via carlkidcrypto/os-specific-runner before install
+        required: false
+        type: string
+        default: ''
+      setup-windows:
+        description: Optional Windows setup commands run via carlkidcrypto/os-specific-runner before install
+        required: false
+        type: string
+        default: ''
+      test-linux:
+        description: Optional Linux test commands run via carlkidcrypto/os-specific-runner (overrides test-cmd on Linux)
+        required: false
+        type: string
+        default: ''
+      test-macos:
+        description: Optional macOS test commands run via carlkidcrypto/os-specific-runner (overrides test-cmd on macOS)
+        required: false
+        type: string
+        default: ''
+      test-windows:
+        description: Optional Windows test commands run via carlkidcrypto/os-specific-runner (overrides test-cmd on Windows)
+        required: false
+        type: string
+        default: ''
+      bundle-analyzer-dir:
+        description: Optional directory passed to @codecov/bundle-analyzer on Linux when set
+        required: false
+        type: string
+        default: ''
+      bundle-analyzer-name:
+        description: Optional bundle name passed to @codecov/bundle-analyzer (--bundle-name)
+        required: false
+        type: string
+        default: ''
       upload-test-results:
         description: Whether to upload JUnit test results to Codecov
         required: false
@@ -148,7 +203,7 @@ jobs:
     if: ${{ inputs.run-verify-syntax }}
     permissions:
       contents: read
-    uses: carlkidcrypto/shared-workflows/.github/workflows/reusable_verify_syntax.yml@88de7dd78ef1a992d2509818afcf0c76a2c631eb
+    uses: carlkidcrypto/shared-workflows/.github/workflows/reusable_verify_syntax.yml@8253c5e0523d24977a78b9686525c50c2259d05c
 
   check-source-changes:
     needs: verify-syntax
@@ -179,6 +234,8 @@ jobs:
       github.event_name == 'workflow_dispatch') }}
     name: Python ${{ matrix.python-version }} on ${{ matrix.os }}
     runs-on: ${{ matrix.os }}
+    permissions:
+      contents: read
     env:
       HAS_CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN != '' }}
     strategy:
@@ -189,6 +246,8 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
+        with:
+          submodules: ${{ inputs.checkout-submodules || 'false' }}
 
       - name: Checkout third-party dependency
         if: ${{ inputs.third-party-repo != '' }}
@@ -213,10 +272,19 @@ jobs:
 
       - name: Prepare Windows Net-SNMP
         if: ${{ inputs.prepare-windows-netsnmp && runner.os == 'Windows' }}
-        uses: carlkidcrypto/shared-workflows/actions/prepare-windows-netsnmp@3178143deee5927b0b131bafef683efe8b2484b5
+        uses: carlkidcrypto/shared-workflows/actions/prepare-windows-netsnmp@8253c5e0523d24977a78b9686525c50c2259d05c
         with:
-          version: ${{ inputs.net-snmp-version }}
-          sha256: ${{ inputs.net-snmp-sha256 }}
+          net-snmp-version: ${{ inputs.net-snmp-version }}
+          net-snmp-sha256: ${{ inputs.net-snmp-sha256 }}
+          arch: 'x64'
+
+      - name: Run OS-specific setup commands
+        if: ${{ inputs.setup-linux != '' || inputs.setup-macos != '' || inputs.setup-windows != '' }}
+        uses: carlkidcrypto/os-specific-runner@a1c2826bec47cd09d54cd4991735843fb9ce3d74  # v2026.12.14
+        with:
+          linux: ${{ inputs.setup-linux }}
+          macos: ${{ inputs.setup-macos }}
+          windows: ${{ inputs.setup-windows }}
 
       - name: Run optional setup command
         if: ${{ inputs.setup-cmd != '' }}
@@ -241,7 +309,23 @@ jobs:
           fi
           eval "${INSTALL_CMD}"
 
+      - name: Run OS-specific test suite
+        if: >-
+          ${{ (runner.os == 'Linux' && inputs.test-linux != '') ||
+          (runner.os == 'macOS' && inputs.test-macos != '') ||
+          (runner.os == 'Windows' && inputs.test-windows != '') }}
+        uses: carlkidcrypto/os-specific-runner@a1c2826bec47cd09d54cd4991735843fb9ce3d74  # v2026.12.14
+        with:
+          linux: ${{ inputs.test-linux }}
+          macos: ${{ inputs.test-macos }}
+          windows: ${{ inputs.test-windows }}
+
       - name: Run Python test suite
+        if: >-
+          ${{ inputs.test-cmd != '' &&
+          !((runner.os == 'Linux' && inputs.test-linux != '') ||
+          (runner.os == 'macOS' && inputs.test-macos != '') ||
+          (runner.os == 'Windows' && inputs.test-windows != '')) }}
         shell: bash
         env:
           TEST_CMD: ${{ inputs.test-cmd }}
@@ -257,28 +341,46 @@ jobs:
           eval "${PRE_CODECOV_CMD}"
 
       - name: Upload coverage to Codecov
-        if: ${{ inputs.upload-codecov && env.HAS_CODECOV_TOKEN == 'true' }}
+        if: ${{ (inputs.codecov-always && always() || success()) && inputs.upload-codecov && env.HAS_CODECOV_TOKEN == 'true' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ${{ inputs.coverage-file }}
-          flags: ${{ inputs.coverage-flags }}
+          flags: ${{ inputs.codecov-flags || inputs.coverage-flags }}
           name: python-${{ matrix.python-version }}-${{ matrix.os }}
           fail_ci_if_error: false
 
       - name: Upload test results to Codecov
-        if: ${{ always() && inputs.upload-test-results && env.HAS_CODECOV_TOKEN == 'true' }}
+        if: ${{ (inputs.codecov-always && always() || success()) && inputs.upload-test-results && env.HAS_CODECOV_TOKEN == 'true' }}
         uses: codecov/codecov-action@303a32d7a59b442fa8d48b6a1cc6825c09c847a5  # v7.1.1
         env:
           CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
         with:
           token: ${{ secrets.CODECOV_TOKEN }}
           files: ${{ inputs.test-results-file }}
+          flags: ${{ inputs.codecov-flags || inputs.coverage-flags }}
           report_type: test_results
           name: python-results-${{ matrix.python-version }}-${{ matrix.os }}
           fail_ci_if_error: false
+
+      - name: Upload JavaScript bundle analysis to Codecov
+        if: >-
+          ${{ (inputs.codecov-always && always() || success()) &&
+          inputs.bundle-analyzer-dir != '' && runner.os == 'Linux' &&
+          env.HAS_CODECOV_TOKEN == 'true' }}
+        shell: bash
+        env:
+          CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN }}
+          BUNDLE_DIR: ${{ inputs.bundle-analyzer-dir }}
+          BUNDLE_NAME: ${{ inputs.bundle-analyzer-name }}
+        run: |
+          args=("${BUNDLE_DIR}" --upload-token="${CODECOV_TOKEN}")
+          if [ -n "${BUNDLE_NAME}" ]; then
+            args+=(--bundle-name="${BUNDLE_NAME}")
+          fi
+          npx --yes @codecov/bundle-analyzer "${args[@]}" || true
 
       - name: Upload test result artifacts
         if: ${{ always() && inputs.upload-artifacts }}
