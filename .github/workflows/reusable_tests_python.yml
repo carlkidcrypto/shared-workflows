@@ -185,11 +185,20 @@ on:
         required: false
         type: string
         default: ''
+      test-artifact-paths:
+        description: Optional newline-delimited paths/globs for test result artifacts (defaults to test-results-file when empty)
+        required: false
+        type: string
+        default: ''
       valgrind-artifact-files:
         description: Optional glob/path of Valgrind reports to upload when upload-artifacts is true
         required: false
         type: string
         default: ''
+    outputs:
+      tests-ran:
+        description: Whether the python-tests job was scheduled to run ('true' or 'false' when check-changes is enabled)
+        value: ${{ jobs.check-source-changes.outputs.should-run }}
     secrets:
       CODECOV_TOKEN:
         description: Codecov upload token
@@ -213,6 +222,7 @@ jobs:
       contents: read
     outputs:
       run_job: ${{ steps.changed-files.outputs.any_changed }}
+      should-run: ${{ steps.changed-files.outputs.any_changed == 'true' || github.event_name == 'workflow_dispatch' }}
     steps:
       - name: Checkout source code
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1  # v7.0.1
@@ -238,6 +248,8 @@ jobs:
       contents: read
     env:
       HAS_CODECOV_TOKEN: ${{ secrets.CODECOV_TOKEN != '' }}
+      MATRIX_OS: ${{ matrix.os }}
+      MATRIX_PYTHON_VERSION: ${{ matrix.python-version }}
     strategy:
       fail-fast: false
       matrix:
@@ -387,7 +399,7 @@ jobs:
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
         with:
           name: ${{ inputs.artifact-name-prefix }}pytest-results_${{ matrix.os }}_${{ matrix.python-version }}
-          path: ${{ inputs.test-results-file }}
+          path: ${{ inputs.test-artifact-paths || inputs.test-results-file }}
           if-no-files-found: ignore
 
       - name: Upload Valgrind artifacts
