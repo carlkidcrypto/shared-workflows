@@ -103,3 +103,12 @@ source "$HOME/.local/net-snmp-5.10/env.sh"
 - **No Process-Wide `dup2()` or Undrained Pipes**: Never redirect process-wide `stderr` with `dup2()` or drain a pipe only after `snmp_parse_args()` returns (deadlocks under `g_netsnmp_setup_mutex` when diagnostics exceed pipe capacity). Use CLI pre-validation plus a scoped `NETSNMP_LOGHANDLER_CALLBACK`.
 - **Arm Cleanup Guards Before Parsing**: Arm `SnmpSessionCleanupGuard` *before* calling `snmp_parse_args()`, record `optProc` callback errors in a `thread_local` or context struct, and throw only after `snmp_parse_args()` returns so v3 credentials are always wiped.
 - **Scope All Process-Global Net-SNMP Flags with RAII Guards**: Save, reset, and restore `NETSNMP_DS_APP_DONT_FIX_PDUS`, `QUICK_PRINT`, `dump_packet`, `-I` input options, `-P` MIB parser options, and `NETSNMP_DS_LIB_MIBDIRS` under the appropriate setup/MIB mutex. Enable `NETSNMP_DS_LIB_SAVE_MIB_DESCRS` *before* `init_snmp()` so `-Td` descriptions are retained even when another session initializes Net-SNMP first.
+
+---
+
+## 8. Strict CI Parity (`-Werror`, Post-Patch `clang-format`, `gcov`, & Linker Shims)
+
+- **Post-Patch `clang-format-20` Invariant**: Because `make_patches.sh` invokes `diff -aurw` (ignoring whitespace), `apply_patches.sh` preserves upstream 4-space indentation on unchanged lines. Always run `clang-format-20 -i --style=file:.clang-format` on `ezsnmp/src/net-snmp-5.10-final-patched/<app>.cpp` after patch generation so the auto-clang-format bot never opens follow-up PRs.
+- **Local `-Wall -Wextra -Wpedantic -Werror` Gate**: Always configure local Meson validation builds with `-Dwarning_level=3 -Dwerror=true` to match Docker C++ CI and catch `-Werror=unused-parameter` and `-Werror=format-truncation=` before pushing.
+- **Static + Shared Net-SNMP Linker Shims**: For C++ linker-interposition shim tests (`test_*_shim.cpp` overriding `snmp_sess_synch_response` or `snmp_parse_oid`), pass `link_args: host_machine.system() == 'linux' ? ['-Wl,--allow-multiple-definition'] : []` in `cpp_tests/meson.build` so linking succeeds against both static vendored `libnetsnmp.a` and shared Docker `libnetsnmp.so`.
+- **Meson `gcov` Working Directory**: Run `gcov -r` from inside `cpp_tests/<build-dir>` on `libezsnmp_shared_objs.a.p/.._ezsnmp_src_net-snmp-5.10-final-patched_<app>.cpp.gcno` so relative `../../ezsnmp/src/...` paths resolve cleanly.
