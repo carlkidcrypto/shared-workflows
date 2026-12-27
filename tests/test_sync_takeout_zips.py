@@ -147,3 +147,51 @@ def test_main_error_codes(tmp_path: Path) -> None:
         )
         == 2
     )
+
+
+def test_delete_processed_zips_only_deletes_clean_zips_never_other_files(
+    tmp_path: Path,
+) -> None:
+    archive_root = tmp_path / "photos_merged"
+    archive_root.mkdir()
+    zip_path = tmp_path / "takeout-clean.zip"
+    sibling_file = tmp_path / "keep_me.txt"
+    sibling_file.write_text("do not delete", encoding="utf-8")
+    _make_takeout_zip(zip_path, {"Takeout/Google Photos/2026/IMG.jpg": b"photo-bytes"})
+
+    # Dry-run must NOT delete the zip
+    assert (
+        mod.main(
+            [
+                "--source-glob",
+                str(zip_path),
+                "--archive-root",
+                str(archive_root),
+                "--dry-run",
+                "--delete-processed-zips",
+            ]
+        )
+        == 0
+    )
+    assert zip_path.is_file()
+    assert sibling_file.is_file()
+
+    # Real run with Err=0 deletes ONLY the processed .zip, never sibling files
+    assert (
+        mod.main(
+            [
+                "--source-glob",
+                str(zip_path),
+                "--archive-root",
+                str(archive_root),
+                "--delete-processed-zips",
+            ]
+        )
+        == 0
+    )
+    assert not zip_path.exists()
+    assert sibling_file.is_file()
+
+    # Safety guard refuses non-.zip paths
+    assert mod._safe_delete_processed_zip(str(sibling_file)) is False
+    assert sibling_file.is_file()

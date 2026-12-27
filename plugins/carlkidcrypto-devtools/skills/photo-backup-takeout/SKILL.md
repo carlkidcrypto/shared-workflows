@@ -52,6 +52,7 @@ py -3 .\sync_takeout_zips.py `
 
 - Single-pass SHA-256 streaming: buffers entries `<= 16 MB` in memory and spills larger videos to a cleaned-up temp file, skipping duplicates before writing to the NAS.
 - Excludes `.json`, `.ps1`, `.txt`, `.db`, `.ini`, `.ds_store`, and 0-byte entries, and preserves entry timestamps (`os.utime`).
+- **Safe Space-Reclaim Rule (`--delete-processed-zips`)**: When local `C:\` / DriveFS cache space is tight, pass `--delete-processed-zips` to delete each `.zip` **only after** it finishes with `0` errors and all new entries have been written into `photos_merged\000..FFF`. **Never** delete any file other than a fully processed `.zip`.
 
 ### B. Regular Folders & Raw Uploads (`Sync-PhotosToArchive.ps1`)
 

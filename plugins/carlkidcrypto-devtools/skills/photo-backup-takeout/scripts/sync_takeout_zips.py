@@ -166,8 +166,11 @@ def sync_zip(
     errors: list[str],
     mem_limit: int = DEFAULT_MEM_LIMIT,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
-) -> None:
-    """Stream one Google Takeout .zip archive into 000-FFF SHA-256 shards."""
+) -> int:
+    """Stream one Google Takeout .zip archive into 000-FFF SHA-256 shards.
+
+    Returns the number of errors encountered while processing this zip.
+    """
     t0 = time.monotonic()
     z_scanned = 0
     z_new = 0
@@ -269,6 +272,15 @@ def sync_zip(
         f"Dup={z_dup} Excl={z_excl} Empty={z_empty} Err={z_err} ({elapsed_zip:.1f}s)",
         flush=True,
     )
+    return z_err
+
+
+def _safe_delete_processed_zip(zip_path: str) -> bool:
+    """Delete *zip_path* only if it is a regular .zip file. Never deletes other files."""
+    if not zip_path.lower().endswith(".zip") or not os.path.isfile(zip_path):
+        return False
+    os.remove(zip_path)
+    return True
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -293,6 +305,14 @@ def build_parser() -> argparse.ArgumentParser:
         help="Max entry size (MB) to buffer in memory before spilling to temp file (default: 16)",
     )
     parser.add_argument("--dry-run", action="store_true", help="Do not write any files")
+    parser.add_argument(
+        "--delete-processed-zips",
+        action="store_true",
+        help=(
+            "Delete each processed .zip file ONLY after it finishes with 0 errors "
+            "and not in --dry-run mode. Never deletes any other files."
+        ),
+    )
     return parser
 
 
@@ -320,6 +340,7 @@ def main(argv: list[str] | None = None) -> int:
 
     totals = {
         "ZipsProcessed": 0,
+        "ZipsDeleted": 0,
         "Scanned": 0,
         "NewAdded": 0,
         "AlreadyInArchive": 0,
@@ -333,7 +354,7 @@ def main(argv: list[str] | None = None) -> int:
 
     for zp in zips:
         try:
-            sync_zip(
+            z_err = sync_zip(
                 zp,
                 args.archive_root,
                 args.subpath_filter,
@@ -344,6 +365,10 @@ def main(argv: list[str] | None = None) -> int:
                 mem_limit=mem_limit,
             )
             totals["ZipsProcessed"] += 1
+            if args.delete_processed_zips and not args.dry_run and z_err == 0:
+                if _safe_delete_processed_zip(zp):
+                    totals["ZipsDeleted"] += 1
+                    print(f"[DELETED ZIP] {os.path.basename(zp)}", flush=True)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             totals["Errors"] += 1
             errors.append(f"OPEN {os.path.basename(zp)}: {exc}")
