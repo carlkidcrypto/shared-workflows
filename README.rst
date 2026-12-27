@@ -65,6 +65,7 @@ Shared CI Scripts (``scripts/``)
 - ``scripts/audit_docs.py``: Documentation and docstring typo auditor with optional ``--fix``.
 - ``scripts/analyze_python_coverage_gaps.py``: Static AST analyzer comparing Python callables against unit test references.
 - ``scripts/generate_winget_manifest.py``: Parameterized WinGet 1.6.0 manifest generator with path-traversal protection.
+- ``scripts/host/``: Generalized, ``shellcheck``-clean Linux host/homelab Bash utilities (Docker service updaters for Home Assistant, LibrePhotos, Matter Server, Minecraft, Presearch, Docker cleanup, idempotent ``iptables`` port helper, and ``mdadm`` RAID assembly).
 
 Shared ``gh-aw`` Fragments (``shared/``)
 ----------------------------------------
