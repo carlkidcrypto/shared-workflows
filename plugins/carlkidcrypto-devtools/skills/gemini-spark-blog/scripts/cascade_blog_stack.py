@@ -394,10 +394,9 @@ def main(argv: Sequence[str] | None = None) -> int:
         }
         if args.json:
             print(json.dumps(payload, indent=2))
+        elif not chain:
+            print(f"No open stacked blog PR chain found targeting {args.base}.")
         else:
-            if not chain:
-                print(f"No open stacked blog PR chain found targeting {args.base}.")
-                return 0
             print(f"Dry-run stack cascade for {args.repo} (base={args.base}):")
             for idx, node in enumerate(chain, start=1):
                 print(
@@ -408,6 +407,12 @@ def main(argv: Sequence[str] | None = None) -> int:
                 "Pass --apply to execute merge-up, resolve RST conflicts, push, and validate."
             )
         return 0
+
+    if not args.repo_dir.is_dir():
+        print(
+            f"ERROR: Repository directory not found: {args.repo_dir}", file=sys.stderr
+        )
+        return 2
 
     results = cascade_stack(
         repo=args.repo,

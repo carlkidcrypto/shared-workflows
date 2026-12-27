@@ -25,6 +25,11 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Sequence, Set, Tuple
 
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from _cmd_security import validate_cmd_arg
+
+ALLOWED_GIT_FLAGS = frozenset({"-C", "-r", "--name-only", "--short", "--quiet"})
+
 DEFAULT_OWNER = "carlkidcrypto"
 DEFAULT_SHARED_REPO = "shared-workflows"
 DEFAULT_CONSUMER_REPOS = (
@@ -57,8 +62,10 @@ def default_workspace_root() -> Path:
 
 def run_git(repo_dir: Path, *args: str) -> str:
     """Execute a read-only git command and return stdout (empty string on failure)."""
+    safe_repo_dir = validate_cmd_arg(str(repo_dir), ALLOWED_GIT_FLAGS)
+    safe_args = [validate_cmd_arg(arg, ALLOWED_GIT_FLAGS) for arg in args]
     res = subprocess.run(
-        ["git", "-C", str(repo_dir), *args],
+        ["git", "-C", safe_repo_dir, *safe_args],
         capture_output=True,
         text=True,
         check=False,
@@ -68,8 +75,9 @@ def run_git(repo_dir: Path, *args: str) -> str:
 
 def fetch_origin_main(repo_dir: Path) -> bool:
     """Fetch origin/main quietly without mutating the working tree."""
+    safe_repo_dir = validate_cmd_arg(str(repo_dir), ALLOWED_GIT_FLAGS)
     res = subprocess.run(
-        ["git", "-C", str(repo_dir), "fetch", "origin", "main", "--quiet"],
+        ["git", "-C", safe_repo_dir, "fetch", "origin", "main", "--quiet"],
         capture_output=True,
         text=True,
         check=False,

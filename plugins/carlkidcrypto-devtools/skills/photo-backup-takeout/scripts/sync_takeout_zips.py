@@ -9,9 +9,10 @@ from __future__ import annotations
 
 import argparse
 import calendar
-import glob
+import fnmatch
 import hashlib
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -22,6 +23,8 @@ from typing import BinaryIO
 EXCLUDE_EXTS = frozenset({".json", ".ps1", ".txt", ".db", ".ini", ".ds_store"})
 DEFAULT_MEM_LIMIT = 16 * 1024 * 1024  # 16 MB
 DEFAULT_CHUNK_SIZE = 1024 * 1024  # 1 MB
+SAFE_SHARD_RE = re.compile(r"^[0-9A-F]{3}$")
+SAFE_EXT_RE = re.compile(r"^\.[A-Za-z0-9_-]{1,16}$")
 
 
 def entry_mtime(info: zipfile.ZipInfo) -> float | None:
@@ -67,10 +70,50 @@ def _hash_stream_to_temp(src: BinaryIO, chunk_size: int) -> tuple[str, str]:
     return sha.hexdigest().upper(), tmp_path
 
 
+def _resolve_archive_paths(
+    archive_root: str, shard: str, dest_name: str
+) -> tuple[str, str]:
+    """Validate and resolve shard directory and destination file inside archive_root."""
+    if not SAFE_SHARD_RE.fullmatch(shard):
+        raise ValueError(f"Invalid shard name: {shard!r}")
+    if not dest_name or os.path.basename(dest_name) != dest_name:
+        raise ValueError(f"Invalid archive filename: {dest_name!r}")
+
+    base = os.path.realpath(archive_root)
+    safe_shard_dir = os.path.realpath(os.path.join(base, shard))
+    if not safe_shard_dir.startswith(base + os.sep):
+        raise ValueError(f"Shard directory escapes archive root: {shard!r}")
+
+    safe_dest_file = os.path.realpath(os.path.join(safe_shard_dir, dest_name))
+    if not safe_dest_file.startswith(safe_shard_dir + os.sep):
+        raise ValueError(f"Destination path escapes shard directory: {dest_name!r}")
+    return safe_shard_dir, safe_dest_file
+
+
+def _discover_zips(source_glob: str) -> list[str]:
+    """Discover matching zip files using directory listing + fnmatch (no glob.glob)."""
+    raw_dir = os.path.dirname(source_glob) or "."
+    pattern = os.path.basename(source_glob)
+    if not pattern or "/" in pattern or "\\" in pattern:
+        return []
+    base_dir = os.path.realpath(raw_dir)
+    if not os.path.isdir(base_dir):
+        return []
+
+    matches: list[str] = []
+    for entry in sorted(os.listdir(base_dir)):
+        if not fnmatch.fnmatch(entry, pattern):
+            continue
+        candidate = os.path.realpath(os.path.join(base_dir, entry))
+        if candidate.startswith(base_dir + os.sep) and os.path.isfile(candidate):
+            matches.append(candidate)
+    return matches
+
+
 def _write_archive_entry(
-    dest_file: str,
+    archive_root: str,
     shard: str,
-    shard_dir: str,
+    dest_name: str,
     shard_cache: set[str],
     mem_chunks: list[bytes] | None,
     tmp_path: str | None,
@@ -80,6 +123,13 @@ def _write_archive_entry(
 
     Returns True if written as new, False if already present (duplicate race).
     """
+    base = os.path.realpath(archive_root)
+    shard_dir, dest_file = _resolve_archive_paths(base, shard, dest_name)
+    if not shard_dir.startswith(base + os.sep) or not dest_file.startswith(
+        shard_dir + os.sep
+    ):
+        raise ValueError(f"Archive path escapes root: {dest_name!r}")
+
     if shard not in shard_cache:
         os.makedirs(shard_dir, exist_ok=True)
         shard_cache.add(shard)
@@ -94,7 +144,8 @@ def _write_archive_entry(
     else:
         if os.path.exists(dest_file):
             return False
-        assert tmp_path is not None
+        if tmp_path is None:
+            raise ValueError("tmp_path must be provided when mem_chunks is None")
         shutil.copyfile(tmp_path, dest_file)
 
     if mtime is not None:
@@ -170,16 +221,17 @@ def sync_zip(
                         digest, tmp_path = _hash_stream_to_temp(src, chunk_size)
 
                 shard = digest[:3]
-                shard_dir = os.path.join(archive_root, shard)
-                dest_file = os.path.join(shard_dir, f"{digest}{ext}")
+                safe_ext = ext if SAFE_EXT_RE.fullmatch(ext) else ""
+                dest_name = f"{digest}{safe_ext}"
+                _, dest_file = _resolve_archive_paths(archive_root, shard, dest_name)
 
                 if os.path.exists(dest_file):
                     z_dup += 1
                     totals["AlreadyInArchive"] += 1
                 elif dry_run or _write_archive_entry(
-                    dest_file,
+                    archive_root,
                     shard,
-                    shard_dir,
+                    dest_name,
                     shard_cache,
                     mem_chunks,
                     tmp_path,
@@ -251,7 +303,7 @@ def main(argv: list[str] | None = None) -> int:
         print(f"ERROR: ArchiveRoot not found: {args.archive_root}", file=sys.stderr)
         return 2
 
-    zips = sorted(glob.glob(args.source_glob))
+    zips = _discover_zips(args.source_glob)
     if not zips:
         print(f"ERROR: No zips matched: {args.source_glob}", file=sys.stderr)
         return 2
