@@ -77,3 +77,18 @@ pytest -q python_tests/
 - **Update `SESSION_PROPERTIES` on Every New Property**: Whenever adding a new `SessionBase` / `Session` property, update `SESSION_PROPERTIES` in `python_tests/test_perf_regressions.py` (`test_1581_native_sessionbase_descriptors_and_special_methods` asserts `len(s.to_dict()) == len(SESSION_PROPERTIES)` and native C `tp_getset` descriptors) in the same commit.
 - **`-P` MIB Parser Reloads (`shutdown_mib()` + `netsnmp_init_mib()`)**: Serialize reloads under `g_netsnmp_lifecycle_mutex` → `g_netsnmp_mib_mutex`, reload only when `SessionMibParserOptions` differs from `g_active_mib_parser_options`, clear `NETSNMP_DS_LIB_MIB_*` flags in `clear_net_snmp_library_data()`, and verify 0 definite leaks under `valgrind --leak-check=full --errors-for-leak-kinds=definite --error-exitcode=1`.
 - **Fast Stacked-Worktree Builds**: When validating stacked `ezsnmp` PRs locally, symlink `third_party/net-snmp-install` from a sibling worktree to skip rebuilding Net-SNMP 5.10 from source (~2 min saved per worktree), and remove the symlink before committing.
+
+---
+
+## 7. One-Shot Net-SNMP App Port Validation & Reusable Fleet Scripts
+
+- **Single-Command App Validation**: When porting or updating a Net-SNMP app (`encode_keychange`, `snmpvacm`, `snmpping`, `snmpps`, `snmpdelta`, etc.), run [validate_ezsnmp_app.py](scripts/validate_ezsnmp_app.py) instead of writing one-off validation bash scripts:
+  ```bash
+  python3 plugins/carlkidcrypto-devtools/skills/ezsnmp-live-snmpd-validation/scripts/validate_ezsnmp_app.py \
+    --worktree /home/carlkidcrypto/Github/wt-ezsnmp-tier2-<app> \
+    --app <app> \
+    --prebuilt-netsnmp /path/to/third_party/net-snmp-install \
+    --show-uncovered
+  ```
+  This formats C++/Python, regenerates and `clang-format-20`s the 5.10 patch, builds & runs `test_<app>` (+ `test_<app>_shim`) under `-Dwarning_level=3 -Dwerror=true -Db_coverage=true`, prints `gcov` coverage, runs Valgrind, runs live `pytest`, validates `software_requirements.rst`, and cleans temporary artifacts.
+- **Reuse Existing Fleet Scripts**: Use `ci-cd-workflow-optimization/scripts/check_open_prs.py` and `repo-fleet-ops/scripts/sync_pr_stack.py` for PR/CI audits and stacked branch merge-ups rather than writing ad-hoc `gh pr checks` / `git merge` scratch scripts.

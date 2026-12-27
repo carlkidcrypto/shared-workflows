@@ -216,6 +216,12 @@ curl -s "https://sonarcloud.io/api/hotspots/search?projectKey=carlkidcrypto_<rep
   - Always pass commands as argument lists (`shell=False`, which is the default in Python `subprocess.run(["cmd", "arg1", "arg2"])`).
   - Avoid shell expansions, command chaining (`&&`, `||`, `;`), and string interpolation.
 
+#### F. Publicly Writable Temp Directories (`cpp:S5443`, `python:S5443`)
+- **Root Cause**: Creating predictable file or directory paths inside `/tmp` (e.g., `std::filesystem::temp_directory_path() / "my_test_dir"`).
+- **Remediation Pattern**:
+  - In C++ unit tests, create a private `0700` directory under `std::filesystem::current_path()` (and remove it on teardown) instead of `std::filesystem::temp_directory_path()`.
+  - In Python tests, use pytest's `tmp_path` fixture or `tempfile.TemporaryDirectory()`.
+
 ---
 
 ### 2. C++ Destructor & Exception Safety (`cpp:S1048`)
