@@ -1,0 +1,149 @@
+"""Unit tests for sync_takeout_zips.py."""
+
+from __future__ import annotations
+
+import hashlib
+import importlib.util
+import zipfile
+from pathlib import Path
+
+SCRIPT_PATH = (
+    Path(__file__).resolve().parent.parent
+    / "plugins"
+    / "carlkidcrypto-devtools"
+    / "skills"
+    / "photo-backup-takeout"
+    / "scripts"
+    / "sync_takeout_zips.py"
+)
+
+spec = importlib.util.spec_from_file_location("sync_takeout_zips", SCRIPT_PATH)
+assert spec is not None and spec.loader is not None
+mod = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(mod)
+
+
+def _make_takeout_zip(zip_path: Path, entries: dict[str, bytes]) -> None:
+    with zipfile.ZipFile(zip_path, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+        for name, data in entries.items():
+            zi = zipfile.ZipInfo(name, date_time=(2026, 6, 15, 12, 30, 0))
+            zf.writestr(zi, data)
+
+
+def test_sync_zip_archives_media_skips_exclusions_and_deduplicates(
+    tmp_path: Path,
+) -> None:
+    archive_root = tmp_path / "photos_merged"
+    archive_root.mkdir()
+    zip_path = tmp_path / "takeout-20261226-1-001.zip"
+
+    photo_bytes = b"fake-jpeg-payload-123456"
+    digest = hashlib.sha256(photo_bytes).hexdigest().upper()
+
+    _make_takeout_zip(
+        zip_path,
+        {
+            "Takeout/archive_browser.html": b"<html>ignored</html>",
+            "Takeout/Google Photos/2026/IMG_001.jpg": photo_bytes,
+            "Takeout/Google Photos/2026/IMG_001.jpg.json": b'{"title": "IMG_001"}',
+            "Takeout/Google Photos/2026/empty.jpg": b"",
+            "Takeout/Google Photos/2026/IMG_001_copy.jpg": photo_bytes,
+        },
+    )
+
+    rc = mod.main(
+        [
+            "--source-glob",
+            str(tmp_path / "takeout-*.zip"),
+            "--archive-root",
+            str(archive_root),
+        ]
+    )
+    assert rc == 0
+
+    expected_file = archive_root / digest[:3] / f"{digest}.jpg"
+    assert expected_file.is_file()
+    assert expected_file.read_bytes() == photo_bytes
+
+
+def test_sync_zip_dry_run_writes_nothing(tmp_path: Path) -> None:
+    archive_root = tmp_path / "photos_merged"
+    archive_root.mkdir()
+    zip_path = tmp_path / "takeout-dry.zip"
+    _make_takeout_zip(zip_path, {"Takeout/Google Photos/2026/A.HEIC": b"heic-data"})
+
+    rc = mod.main(
+        [
+            "--source-glob",
+            str(zip_path),
+            "--archive-root",
+            str(archive_root),
+            "--dry-run",
+        ]
+    )
+    assert rc == 0
+    assert list(archive_root.iterdir()) == []
+
+
+def test_sync_zip_large_entry_temp_spill_path(tmp_path: Path) -> None:
+    archive_root = tmp_path / "photos_merged"
+    archive_root.mkdir()
+    zip_path = tmp_path / "takeout-large.zip"
+    video_bytes = b"V" * 4096
+    digest = hashlib.sha256(video_bytes).hexdigest().upper()
+    _make_takeout_zip(zip_path, {"Takeout/Google Photos/2026/clip.MP4": video_bytes})
+
+    totals = {
+        "ZipsProcessed": 0,
+        "Scanned": 0,
+        "NewAdded": 0,
+        "AlreadyInArchive": 0,
+        "SkippedExcluded": 0,
+        "SkippedEmpty": 0,
+        "Errors": 0,
+    }
+    errors: list[str] = []
+    # Force temp-file spill by setting mem_limit smaller than entry size
+    mod.sync_zip(
+        str(zip_path),
+        str(archive_root),
+        "Takeout/Google Photos/",
+        False,
+        set(),
+        totals,
+        errors,
+        mem_limit=512,
+        chunk_size=256,
+    )
+    assert errors == []
+    assert totals["NewAdded"] == 1
+    assert (archive_root / digest[:3] / f"{digest}.MP4").read_bytes() == video_bytes
+
+
+def test_main_error_codes(tmp_path: Path) -> None:
+    # Missing archive root -> 2
+    assert (
+        mod.main(
+            [
+                "--source-glob",
+                str(tmp_path / "*.zip"),
+                "--archive-root",
+                str(tmp_path / "nope"),
+            ]
+        )
+        == 2
+    )
+    # Empty glob -> 2
+    archive_root = tmp_path / "photos_merged"
+    archive_root.mkdir()
+    assert (
+        mod.main(
+            [
+                "--source-glob",
+                str(tmp_path / "none*.zip"),
+                "--archive-root",
+                str(archive_root),
+            ]
+        )
+        == 2
+    )
