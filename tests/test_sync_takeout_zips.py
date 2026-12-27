@@ -195,3 +195,57 @@ def test_delete_processed_zips_only_deletes_clean_zips_never_other_files(
     # Safety guard refuses non-.zip paths
     assert mod._safe_delete_processed_zip(str(sibling_file)) is False
     assert sibling_file.is_file()
+
+
+def test_power_loss_state_file_resume_and_atomic_part_writes(tmp_path: Path) -> None:
+    archive_root = tmp_path / "photos_merged"
+    archive_root.mkdir()
+    state_file = tmp_path / "state" / "takeout_sync_state.json"
+
+    zip1 = tmp_path / "takeout-001.zip"
+    _make_takeout_zip(zip1, {"Takeout/Google Photos/2026/A.jpg": b"photo-A"})
+
+    # Run 1: processes zip1 and persists atomic state file
+    assert (
+        mod.main(
+            [
+                "--source-glob",
+                str(tmp_path / "takeout-*.zip"),
+                "--archive-root",
+                str(archive_root),
+                "--state-file",
+                str(state_file),
+            ]
+        )
+        == 0
+    )
+    assert state_file.is_file()
+    # Verify no leftover .part files exist anywhere in archive_root
+    assert list(archive_root.rglob("*.part.*")) == []
+    state = mod.load_state(str(state_file))
+    assert "takeout-001.zip" in state["completed_zips"]
+    assert state["completed_zips"]["takeout-001.zip"]["errors"] == 0
+    assert state["in_progress"] is None
+
+    # Simulate power-loss resume after zip2 arrives: zip1 is skipped, zip2 is processed
+    zip2 = tmp_path / "takeout-002.zip"
+    _make_takeout_zip(zip2, {"Takeout/Google Photos/2026/B.jpg": b"photo-B"})
+    assert (
+        mod.main(
+            [
+                "--source-glob",
+                str(tmp_path / "takeout-*.zip"),
+                "--archive-root",
+                str(archive_root),
+                "--state-file",
+                str(state_file),
+            ]
+        )
+        == 0
+    )
+    state2 = mod.load_state(str(state_file))
+    assert set(state2["completed_zips"].keys()) == {
+        "takeout-001.zip",
+        "takeout-002.zip",
+    }
+    assert list(archive_root.rglob("*.part.*")) == []

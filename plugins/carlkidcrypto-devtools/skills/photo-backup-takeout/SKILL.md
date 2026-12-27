@@ -53,6 +53,7 @@ py -3 .\sync_takeout_zips.py `
 - Single-pass SHA-256 streaming: buffers entries `<= 16 MB` in memory and spills larger videos to a cleaned-up temp file, skipping duplicates before writing to the NAS.
 - Excludes `.json`, `.ps1`, `.txt`, `.db`, `.ini`, `.ds_store`, and 0-byte entries, and preserves entry timestamps (`os.utime`).
 - **Safe Space-Reclaim Rule (`--delete-processed-zips`)**: When local `C:\` / DriveFS cache space is tight, pass `--delete-processed-zips` to delete each `.zip` **only after** it finishes with `0` errors and all new entries have been written into `photos_merged\000..FFF`. **Never** delete any file other than a fully processed `.zip`.
+- **Power-Loss Recovery Rule (`--state-file` & `--nas-retry-seconds`)**: Always persist an atomic JSON state file (`--state-file`, written via `.tmp` + `fsync` + `os.replace`) and use crash-safe `.part` + `fsync` + `os.replace` archive writes so a power outage on either the NAS or the local PC never leaves half-written files or corrupts progress. On restart, already-completed `Err=0` zips are automatically skipped and remaining zips resume cleanly; pass `--nas-retry-seconds 30` to wait for the NAS share to come back online automatically.
 
 ### B. Regular Folders & Raw Uploads (`Sync-PhotosToArchive.ps1`)
 
