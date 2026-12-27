@@ -173,6 +173,11 @@ class TestAuditFleetDry(unittest.TestCase):
                 parsed["shared_workflows"]["reusable_workflows"], ["reusable_a.yml"]
             )
 
+    def test_run_git_rejects_disallowed_flags(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            with self.assertRaises(ValueError):
+                audit_fleet_dry.run_git(Path(tmp), "--upload-pack=evil")
+
 
 if __name__ == "__main__":
     unittest.main()
