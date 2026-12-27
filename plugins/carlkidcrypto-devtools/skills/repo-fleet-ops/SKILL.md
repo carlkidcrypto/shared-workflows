@@ -169,6 +169,16 @@ python3 scripts/audit_main_ci.py --rerun-infra --dry-run
 - Audits recent default-branch (`main`) workflow runs across all 8 fleet repos (or specified `--repo`s), checking latest completed run per workflow (or all runs with `--all-runs`) and optionally `release`-event runs (`--include-release-events`).
 - Classifies non-success runs into `COPILOT_429`, `INFRA_CANCELLED` (with optional `--rerun-infra`), or `REAL_FAILURE` (extracting failing job/step names and cleaned log tails via `gh api --allow-escape-sequences`).
 
+### 11. Audit Fleet DRY & `shared-workflows` Adoption
+
+```bash
+python3 scripts/audit_fleet_dry.py
+python3 scripts/audit_fleet_dry.py --root "$WORKSPACE_ROOT" --no-fetch --json
+```
+
+- Read-only scan of `origin/main` across all 8 ecosystem clones via `git ls-tree`/`git show` (never mutates working trees).
+- Reports `shared-workflows` 40-char SHA pin drift, repeated/large inline `.github/workflows/*.yml` vs. `reusable_*.yml` callers, local `.github/actions/*` duplicating `shared-workflows/actions/*`, `gh-aw` `.md` workflows missing `shared-workflows/shared/` imports, and repeated helper scripts across `.github/scripts/`, `tools/`, `release_tools/`, and `scripts/` grouped by SHA-256 content hash.
+
 ---
 
 ## Cross-Repo Configuration Synchronization (`multi-repo-sync`)
