@@ -28,25 +28,43 @@ On the backup network share (`\\<nas-host>\public\photos\`, discoverable via `ne
 
 ---
 
-## 2. Recommended Unified Script (`Sync-PhotosToArchive.ps1`)
+## 2. Recommended Unified Scripts
 
-Use [Sync-PhotosToArchive.ps1](scripts/Sync-PhotosToArchive.ps1) (Windows PowerShell 5.1 & PowerShell 7+ compatible) for all new backups and merges:
+### A. Large (>4 GB) Google Takeout `.zip` Archives (`sync_takeout_zips.py` — ZIP64-Safe)
+
+> [!WARNING]
+> **Windows PowerShell 5.1 (`.NET Framework 4.8`) ZIP64 >4 GB Bug**:
+> `System.IO.Compression.ZipFile` in Windows PowerShell 5.1 fails on >4 GB Google Takeout `.zip` archives with `Length=4294967295` / `"A local file header is corrupt."`. Always use [sync_takeout_zips.py](scripts/sync_takeout_zips.py) (Python 3.11+) for Google Takeout `.zip` archives (or PowerShell 7+ / `.NET 8+`).
+
+```powershell
+# Dry-run first against Google Drive Takeout zips:
+py -3 .\sync_takeout_zips.py `
+  --source-glob "G:\My Drive\Takeout (1)\takeout-2026*.zip" `
+  --archive-root "\\<nas-host>\public\photos\photos_merged" `
+  --subpath-filter "Takeout/Google Photos/" --dry-run
+
+# Non-destructive single-pass streaming COPY into 000-FFF shards:
+py -3 .\sync_takeout_zips.py `
+  --source-glob "G:\My Drive\Takeout (1)\takeout-2026*.zip" `
+  --archive-root "\\<nas-host>\public\photos\photos_merged" `
+  --subpath-filter "Takeout/Google Photos/"
+```
+
+- Single-pass SHA-256 streaming: buffers entries `<= 16 MB` in memory and spills larger videos to a cleaned-up temp file, skipping duplicates before writing to the NAS.
+- Excludes `.json`, `.ps1`, `.txt`, `.db`, `.ini`, `.ds_store`, and 0-byte entries, and preserves entry timestamps (`os.utime`).
+
+### B. Regular Folders & Raw Uploads (`Sync-PhotosToArchive.ps1`)
+
+Use [Sync-PhotosToArchive.ps1](scripts/Sync-PhotosToArchive.ps1) (Windows PowerShell 5.1 & PowerShell 7+ compatible) for regular directories (`uploads\web`, `*_HASHED_FLAT`) or <4 GB zips:
 
 ```powershell
 # Dry-run (-WhatIf) a staged folder or raw uploads directory:
 powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Sync-PhotosToArchive.ps1 `
   -SourcePath "\\<nas-host>\public\photos\uploads\web" `
   -ArchiveRoot "\\<nas-host>\public\photos\photos_merged" -WhatIf
-
-# Stream Google Takeout .zip archives directly from Google Drive into 000-FFF shards:
-powershell.exe -NoProfile -ExecutionPolicy Bypass -File .\Sync-PhotosToArchive.ps1 `
-  -SourcePath "G:\My Drive\Takeout\takeout-2026*.zip" `
-  -ArchiveRoot "\\<nas-host>\public\photos\photos_merged" `
-  -ZipSubpathFilter "Takeout/Google Photos/"
 ```
 
 - Non-destructive **Copy** by default (pass `-Move` only when moving regular files).
-- Streams `.zip` entries in memory to compute SHA-256 and skips duplicates before writing a single byte to the NAS.
 - Excludes `.json`, `.ps1`, `.txt`, `.db`, `.ini`, `.ds_store`, and 0-byte files via explicit `HashSet` filtering (avoids the PowerShell 5.1 `Get-ChildItem -LiteralPath -Exclude` bug).
 
 ---
@@ -68,7 +86,7 @@ Verbatim backups of the original PowerShell scripts live under `scripts/legacy/`
 
 ---
 
-## 3. Known Caveats & Planned Improvements
+## 4. Known Caveats & Planned Improvements
 
 Before running an end-of-year backup, account for these caveats in the legacy scripts:
 
@@ -84,7 +102,7 @@ Before running an end-of-year backup, account for these caveats in the legacy sc
 
 ---
 
-## 4. Safe End-of-Year Backup Checklist
+## 5. Safe End-of-Year Backup Checklist
 
 1. **Discover share & verify free space**: Run `net use` and check available space on the NAS before extracting large Takeout `.zip` archives.
 2. **Check pending staging folders**: Inspect any leftover `*_HASHED_FLAT` folder and `uploads\web\` for unmerged files before starting the new Takeout batch.
