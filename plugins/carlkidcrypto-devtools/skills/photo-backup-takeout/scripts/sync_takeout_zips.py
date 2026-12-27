@@ -9,8 +9,10 @@ from __future__ import annotations
 
 import argparse
 import calendar
+import datetime
 import fnmatch
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -18,7 +20,7 @@ import sys
 import tempfile
 import time
 import zipfile
-from typing import BinaryIO
+from typing import Any, BinaryIO
 
 EXCLUDE_EXTS = frozenset({".json", ".ps1", ".txt", ".db", ".ini", ".ds_store"})
 DEFAULT_MEM_LIMIT = 16 * 1024 * 1024  # 16 MB
@@ -134,25 +136,107 @@ def _write_archive_entry(
         os.makedirs(shard_dir, exist_ok=True)
         shard_cache.add(shard)
 
-    if mem_chunks is not None:
-        try:
-            with open(dest_file, "xb") as out_file:
+    if os.path.exists(dest_file):
+        return False
+
+    # Crash-safe atomic write: write to .part.<pid>, fsync, then os.replace
+    # so a NAS or host power loss never leaves a half-written archive file.
+    part_file = f"{dest_file}.part.{os.getpid()}"
+    try:
+        if mem_chunks is not None:
+            with open(part_file, "wb") as out_file:
                 for chunk in mem_chunks:
                     out_file.write(chunk)
-        except FileExistsError:
-            return False
-    else:
+                out_file.flush()
+                os.fsync(out_file.fileno())
+        else:
+            if tmp_path is None:
+                raise ValueError("tmp_path must be provided when mem_chunks is None")
+            shutil.copyfile(tmp_path, part_file)
+            with open(part_file, "rb") as verify_f:
+                os.fsync(verify_f.fileno())
+
         if os.path.exists(dest_file):
+            os.remove(part_file)
             return False
-        if tmp_path is None:
-            raise ValueError("tmp_path must be provided when mem_chunks is None")
-        shutil.copyfile(tmp_path, dest_file)
+        os.replace(part_file, dest_file)
+    except Exception:
+        if os.path.exists(part_file):
+            try:
+                os.remove(part_file)
+            except OSError:
+                pass
+        raise
 
     if mtime is not None:
         try:
             os.utime(dest_file, (mtime, mtime))
         except OSError:
             pass
+    return True
+
+
+def _utc_now_iso() -> str:
+    return datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
+
+
+def load_state(state_path: str | None) -> dict[str, Any]:
+    """Load an existing crash-recovery state JSON file, or return an empty state."""
+    empty: dict[str, Any] = {"completed_zips": {}, "in_progress": None}
+    if not state_path or not os.path.isfile(state_path):
+        return empty
+    try:
+        with open(state_path, "r", encoding="utf-8") as fh:
+            data = json.load(fh)
+        if isinstance(data, dict) and isinstance(data.get("completed_zips"), dict):
+            return data
+    except (OSError, json.JSONDecodeError):
+        pass
+    return empty
+
+
+def save_state_atomic(state_path: str | None, state: dict[str, Any]) -> None:
+    """Persist *state* atomically (.tmp + fsync + os.replace) for power-loss safety."""
+    if not state_path:
+        return
+    state["updated_at_utc"] = _utc_now_iso()
+    parent = os.path.dirname(os.path.abspath(state_path))
+    if parent:
+        os.makedirs(parent, exist_ok=True)
+    tmp_path = f"{state_path}.tmp.{os.getpid()}"
+    try:
+        with open(tmp_path, "w", encoding="utf-8") as fh:
+            json.dump(state, fh, indent=2, sort_keys=True)
+            fh.flush()
+            os.fsync(fh.fileno())
+        os.replace(tmp_path, state_path)
+    finally:
+        if os.path.exists(tmp_path):
+            try:
+                os.remove(tmp_path)
+            except OSError:
+                pass
+
+
+def wait_for_archive_root(
+    archive_root: str, retry_seconds: int, max_wait_seconds: int = 0
+) -> bool:
+    """Wait for *archive_root* to come back online after a NAS power loss/disconnect."""
+    if os.path.isdir(archive_root):
+        return True
+    if retry_seconds <= 0:
+        return False
+    waited = 0
+    while not os.path.isdir(archive_root):
+        if max_wait_seconds > 0 and waited >= max_wait_seconds:
+            return False
+        print(
+            f"[NAS OFFLINE] Waiting {retry_seconds}s for {archive_root} to return...",
+            flush=True,
+        )
+        time.sleep(retry_seconds)
+        waited += retry_seconds
+    print(f"[NAS ONLINE] Reconnected to {archive_root}", flush=True)
     return True
 
 
@@ -166,8 +250,11 @@ def sync_zip(
     errors: list[str],
     mem_limit: int = DEFAULT_MEM_LIMIT,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
-) -> None:
-    """Stream one Google Takeout .zip archive into 000-FFF SHA-256 shards."""
+) -> int:
+    """Stream one Google Takeout .zip archive into 000-FFF SHA-256 shards.
+
+    Returns the number of errors encountered while processing this zip.
+    """
     t0 = time.monotonic()
     z_scanned = 0
     z_new = 0
@@ -269,6 +356,15 @@ def sync_zip(
         f"Dup={z_dup} Excl={z_excl} Empty={z_empty} Err={z_err} ({elapsed_zip:.1f}s)",
         flush=True,
     )
+    return z_err
+
+
+def _safe_delete_processed_zip(zip_path: str) -> bool:
+    """Delete *zip_path* only if it is a regular .zip file. Never deletes other files."""
+    if not zip_path.lower().endswith(".zip") or not os.path.isfile(zip_path):
+        return False
+    os.remove(zip_path)
+    return True
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -293,13 +389,38 @@ def build_parser() -> argparse.ArgumentParser:
         help="Max entry size (MB) to buffer in memory before spilling to temp file (default: 16)",
     )
     parser.add_argument("--dry-run", action="store_true", help="Do not write any files")
+    parser.add_argument(
+        "--delete-processed-zips",
+        action="store_true",
+        help=(
+            "Delete each processed .zip file ONLY after it finishes with 0 errors "
+            "and not in --dry-run mode. Never deletes any other files."
+        ),
+    )
+    parser.add_argument(
+        "--state-file",
+        default=None,
+        help=(
+            "Path to crash-safe JSON state file for power-loss recovery. "
+            "Completed Err=0 zips recorded in this file are skipped on resume."
+        ),
+    )
+    parser.add_argument(
+        "--nas-retry-seconds",
+        type=int,
+        default=0,
+        help=(
+            "Seconds between retries if --archive-root goes offline (e.g. NAS power loss). "
+            "0 disables waiting (default: 0)."
+        ),
+    )
     return parser
 
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
 
-    if not os.path.isdir(args.archive_root):
+    if not wait_for_archive_root(args.archive_root, args.nas_retry_seconds):
         print(f"ERROR: ArchiveRoot not found: {args.archive_root}", file=sys.stderr)
         return 2
 
@@ -309,6 +430,8 @@ def main(argv: list[str] | None = None) -> int:
         return 2
 
     mem_limit = max(1, args.mem_limit_mb) * 1024 * 1024
+    state = load_state(args.state_file)
+    completed_zips: dict[str, Any] = state.setdefault("completed_zips", {})
 
     print("=== Python ZIP64-Safe Takeout Sync ===", flush=True)
     print(f"ArchiveRoot: {args.archive_root}", flush=True)
@@ -317,9 +440,13 @@ def main(argv: list[str] | None = None) -> int:
         flush=True,
     )
     print(f"Zips found:  {len(zips)}", flush=True)
+    if args.state_file:
+        print(f"StateFile:   {args.state_file}", flush=True)
 
     totals = {
         "ZipsProcessed": 0,
+        "ZipsSkippedResumed": 0,
+        "ZipsDeleted": 0,
         "Scanned": 0,
         "NewAdded": 0,
         "AlreadyInArchive": 0,
@@ -332,8 +459,33 @@ def main(argv: list[str] | None = None) -> int:
     t_start = time.monotonic()
 
     for zp in zips:
+        zname = os.path.basename(zp)
+        zsize = os.path.getsize(zp)
+        prev = completed_zips.get(zname)
+        if (
+            isinstance(prev, dict)
+            and prev.get("errors") == 0
+            and prev.get("size_bytes") == zsize
+        ):
+            totals["ZipsSkippedResumed"] += 1
+            print(f"[RESUME SKIP] {zname} (already completed with Err=0)", flush=True)
+            continue
+
+        if not wait_for_archive_root(args.archive_root, args.nas_retry_seconds):
+            totals["Errors"] += 1
+            errors.append(f"NAS OFFLINE before {zname}")
+            break
+
+        if not args.dry_run:
+            state["in_progress"] = {
+                "zip_name": zname,
+                "size_bytes": zsize,
+                "started_at_utc": _utc_now_iso(),
+            }
+            save_state_atomic(args.state_file, state)
+
         try:
-            sync_zip(
+            z_err = sync_zip(
                 zp,
                 args.archive_root,
                 args.subpath_filter,
@@ -344,10 +496,28 @@ def main(argv: list[str] | None = None) -> int:
                 mem_limit=mem_limit,
             )
             totals["ZipsProcessed"] += 1
+            deleted = False
+            if args.delete_processed_zips and not args.dry_run and z_err == 0:
+                if _safe_delete_processed_zip(zp):
+                    totals["ZipsDeleted"] += 1
+                    deleted = True
+                    print(f"[DELETED ZIP] {zname}", flush=True)
+            if not args.dry_run:
+                if z_err == 0:
+                    completed_zips[zname] = {
+                        "size_bytes": zsize,
+                        "errors": 0,
+                        "deleted": deleted,
+                        "completed_at_utc": _utc_now_iso(),
+                    }
+                state["in_progress"] = None
+                save_state_atomic(args.state_file, state)
         except Exception as exc:  # pylint: disable=broad-exception-caught
             totals["Errors"] += 1
-            errors.append(f"OPEN {os.path.basename(zp)}: {exc}")
-            print(f"[ERROR ZIP] {os.path.basename(zp)}: {exc}", flush=True)
+            errors.append(f"OPEN {zname}: {exc}")
+            print(f"[ERROR ZIP] {zname}: {exc}", flush=True)
+            if not args.dry_run:
+                save_state_atomic(args.state_file, state)
 
     elapsed_total = time.monotonic() - t_start
     print("\n=== FINAL SUMMARY ===", flush=True)
