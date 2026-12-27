@@ -497,3 +497,7 @@ Before handing off the pull request to the maintainer, verify every step in this
 ### `cpp:S2068` (`Hard-coded passwords are security-sensitive`) in C++ Tests
 - Assigning string literals directly to struct fields named `*_passphrase` or `*_password` (e.g., `opts.auth_passphrase = "auth_pass";`) triggers `cpp:S2068` even when positional constructor calls previously did not.
 - **Fix**: Route test option construction through a helper factory function (e.g., `make_v3_options(..., std::string const& auth_token, std::string const& priv_token)`), which eliminates `cpp:S2068` and removes repeated test-setup duplication in one pass.
+
+### Shared Loader Module for Multi-Shim DRY Refactors (`new_duplicated_lines_density`)
+- When converting multiple local `tools/*.py` scripts into thin shims that download and delegate to `carlkidcrypto/shared-workflows/scripts/*.py`, repeating a ~40-line download/retry/import loader across 3+ shims trips SonarCloud's `new_duplicated_lines_density` (< 3.0%) Quality Gate.
+- **Fix**: Extract the download, exponential-backoff retry (HTTP `429`/`500`/`502`/`503`/`504`), and `importlib` logic into a single shared helper module (e.g., `tools/_shared_workflows_loader.py`) so each shim stays a concise ~10-line wrapper and `new_duplicated_lines_density` remains `0.0%`.

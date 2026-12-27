@@ -600,6 +600,20 @@ class TestTriageCiFailures(unittest.TestCase):
             )
         self.assertEqual(res["failed_logs"]["source"], "job_api")
         self.assertEqual(res["failed_logs"]["lines"], ["fatal: test failed"])
+        self.assertEqual(res["failed_jobs"][0]["failed_steps"], ["Run tests"])
+
+    def test_fetch_failed_logs_strips_ansi_and_post_cleanup(self):
+        raw = "\x1b[31mcurl: (22) 503\x1b[0m\nProcess completed with exit code 22\nPost Checkout\nnoisy cleanup\n"
+        with mock.patch(
+            "triage_ci_failures.run_gh", return_value=_completed(stdout=raw)
+        ):
+            logs = triage_ci_failures.fetch_failed_logs(
+                "gh", "carlkidcrypto/ezsnmp", 12345, max_log_lines=10
+            )
+        self.assertEqual(
+            logs["lines"], ["curl: (22) 503", "Process completed with exit code 22"]
+        )
+        self.assertFalse(logs["truncated"])
 
 
 if __name__ == "__main__":

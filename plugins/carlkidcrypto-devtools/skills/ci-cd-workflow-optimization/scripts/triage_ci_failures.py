@@ -121,9 +121,9 @@ def fetch_failed_logs(
             "truncated": False,
             "error": res.stderr.strip() or f"gh run view exited {res.returncode}",
         }
-    all_lines = res.stdout.splitlines()
-    truncated = len(all_lines) > max_log_lines
-    tail_lines = all_lines[-max_log_lines:] if truncated else all_lines
+    cleaned = strip_post_job_noise(res.stdout.splitlines())
+    truncated = len(cleaned) > max_log_lines
+    tail_lines = cleaned[-max_log_lines:] if truncated else cleaned
     return {"lines": tail_lines, "truncated": truncated, "error": None}
 
 
@@ -220,13 +220,20 @@ def triage_run(
         conclusion = job.get("conclusion")
         if conclusion not in FAILING_CONCLUSIONS:
             continue
+        steps = job.get("steps") or []
+        failed_steps = [
+            step.get("name")
+            for step in steps
+            if step.get("conclusion") in FAILING_CONCLUSIONS and step.get("name")
+        ]
         job_summary = {
             "id": job.get("id"),
             "name": job.get("name"),
             "conclusion": conclusion,
             "runner_id": job.get("runner_id"),
             "runner_name": job.get("runner_name"),
-            "step_count": len(job.get("steps") or []),
+            "step_count": len(steps),
+            "failed_steps": failed_steps,
             "html_url": job.get("html_url"),
         }
         if is_infra_drop(job):
@@ -423,7 +430,14 @@ def main(argv: Optional[List[str]] = None) -> int:
         if item["failed_jobs"]:
             print(f"  Failed jobs ({len(item['failed_jobs'])}):")
             for job in item["failed_jobs"]:
-                print(f"    - {job['name']} [{job['conclusion']}] (job {job['id']})")
+                step_note = (
+                    f" | failed steps: {', '.join(job['failed_steps'])}"
+                    if job.get("failed_steps")
+                    else ""
+                )
+                print(
+                    f"    - {job['name']} [{job['conclusion']}] (job {job['id']}){step_note}"
+                )
         logs = item["failed_logs"]
         if logs["lines"]:
             trunc_note = " (tail-truncated)" if logs["truncated"] else ""
