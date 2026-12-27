@@ -249,3 +249,75 @@ def test_power_loss_state_file_resume_and_atomic_part_writes(tmp_path: Path) -> 
         "takeout-002.zip",
     }
     assert list(archive_root.rglob("*.part.*")) == []
+
+
+def test_keep_takeout_json_preserves_sidecars_for_librephotos(tmp_path: Path) -> None:
+    archive_root = tmp_path / "photos_merged"
+    archive_root.mkdir()
+    zip_path = tmp_path / "takeout-sidecar.zip"
+
+    img1 = b"photo-one-bytes"
+    img2 = b"photo-two-bytes"
+    d1 = hashlib.sha256(img1).hexdigest().upper()
+    d2 = hashlib.sha256(img2).hexdigest().upper()
+    meta1 = b'{"photoTakenTime": {"timestamp": "1700000000"}}'
+    meta2 = b'{"photoTakenTime": {"timestamp": "1700000100"}}'
+
+    _make_takeout_zip(
+        zip_path,
+        {
+            "Takeout/Google Photos/2026/IMG_1.jpg": img1,
+            "Takeout/Google Photos/2026/IMG_1.jpg.json": meta1,
+            "Takeout/Google Photos/2026/IMG_2.HEIC": img2,
+            "Takeout/Google Photos/2026/IMG_2.HEIC.supplemental-metadata.json": meta2,
+        },
+    )
+
+    rc = mod.main(
+        [
+            "--source-glob",
+            str(zip_path),
+            "--archive-root",
+            str(archive_root),
+            "--keep-takeout-json",
+        ]
+    )
+    assert rc == 0
+    assert (archive_root / d1[:3] / f"{d1}.jpg").read_bytes() == img1
+    assert (archive_root / d1[:3] / f"{d1}.jpg.json").read_bytes() == meta1
+    assert (archive_root / d2[:3] / f"{d2}.HEIC").read_bytes() == img2
+    assert (archive_root / d2[:3] / f"{d2}.HEIC.json").read_bytes() == meta2
+
+
+def test_trigger_librephotos_scan_validates_url_and_sends_bearer_token(
+    monkeypatch,
+) -> None:
+    captured: dict[str, object] = {}
+
+    class _FakeResp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *exc):
+            return False
+
+    def _fake_urlopen(req, timeout=30):
+        captured["url"] = req.full_url
+        captured["auth"] = req.get_header("Authorization")
+        captured["method"] = req.get_method()
+        return _FakeResp()
+
+    monkeypatch.setattr(mod.urllib.request, "urlopen", _fake_urlopen)
+
+    status = mod.trigger_librephotos_scan("https://photos.example.com", token="tok123")
+    assert status == 200
+    assert captured["url"] == "https://photos.example.com/api/scanphotos/"
+    assert captured["auth"] == "Bearer tok123"
+    assert captured["method"] == "POST"
+
+    import pytest
+
+    with pytest.raises(ValueError):
+        mod.trigger_librephotos_scan("file:///etc/passwd")

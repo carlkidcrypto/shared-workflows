@@ -19,12 +19,16 @@ import shutil
 import sys
 import tempfile
 import time
+import urllib.error
+import urllib.parse
+import urllib.request
 import zipfile
 from typing import Any, BinaryIO
 
 EXCLUDE_EXTS = frozenset({".json", ".ps1", ".txt", ".db", ".ini", ".ds_store"})
 DEFAULT_MEM_LIMIT = 16 * 1024 * 1024  # 16 MB
 DEFAULT_CHUNK_SIZE = 1024 * 1024  # 1 MB
+DEFAULT_LIBREPHOTOS_SCAN_ENDPOINT = "/api/scanphotos/"
 SAFE_SHARD_RE = re.compile(r"^[0-9A-F]{3}$")
 SAFE_EXT_RE = re.compile(r"^\.[A-Za-z0-9_-]{1,16}$")
 
@@ -240,6 +244,47 @@ def wait_for_archive_root(
     return True
 
 
+def _find_takeout_sidecar(
+    fname: str, json_index: dict[str, zipfile.ZipInfo]
+) -> zipfile.ZipInfo | None:
+    """Locate a Google Takeout JSON sidecar matching *fname* inside the zip."""
+    candidates = (
+        f"{fname}.json",
+        f"{fname}.supplemental-metadata.json",
+        f"{fname}.supplemental-metadat.json",
+    )
+    for cand in candidates:
+        found = json_index.get(cand)
+        if found is not None:
+            return found
+    return None
+
+
+def trigger_librephotos_scan(
+    base_url: str,
+    token: str | None = None,
+    endpoint: str = DEFAULT_LIBREPHOTOS_SCAN_ENDPOINT,
+    timeout_seconds: int = 30,
+) -> int:
+    """Trigger a LibrePhotos library scan via HTTP POST.
+
+    Returns the HTTP status code on success; raises ValueError on unsafe URLs.
+    """
+    parsed = urllib.parse.urlparse(base_url.strip())
+    if parsed.scheme not in ("http", "https") or not parsed.netloc:
+        raise ValueError(f"Invalid LibrePhotos URL (expected http/https): {base_url!r}")
+    clean_endpoint = "/" + endpoint.lstrip("/")
+    target_url = (
+        f"{parsed.scheme}://{parsed.netloc}{parsed.path.rstrip('/')}{clean_endpoint}"
+    )
+    headers = {"Accept": "application/json", "Content-Type": "application/json"}
+    if token:
+        headers["Authorization"] = f"Bearer {token.strip()}"
+    req = urllib.request.Request(target_url, data=b"{}", headers=headers, method="POST")
+    with urllib.request.urlopen(req, timeout=timeout_seconds) as resp:  # nosec B310
+        return int(resp.status)
+
+
 def sync_zip(
     zip_path: str,
     archive_root: str,
@@ -250,6 +295,7 @@ def sync_zip(
     errors: list[str],
     mem_limit: int = DEFAULT_MEM_LIMIT,
     chunk_size: int = DEFAULT_CHUNK_SIZE,
+    keep_takeout_json: bool = False,
 ) -> int:
     """Stream one Google Takeout .zip archive into 000-FFF SHA-256 shards.
 
@@ -271,6 +317,15 @@ def sync_zip(
     with zipfile.ZipFile(zip_path, "r") as zf:
         infos = zf.infolist()
         total_entries = len(infos)
+        json_index: dict[str, zipfile.ZipInfo] = (
+            {
+                zi.filename: zi
+                for zi in infos
+                if not zi.is_dir() and zi.filename.lower().endswith(".json")
+            }
+            if keep_takeout_json
+            else {}
+        )
         print(f"  Entries in zip: {total_entries}", flush=True)
 
         for idx, info in enumerate(infos, 1):
@@ -329,6 +384,30 @@ def sync_zip(
                 else:
                     z_dup += 1
                     totals["AlreadyInArchive"] += 1
+
+                if keep_takeout_json:
+                    sidecar_info = _find_takeout_sidecar(fname, json_index)
+                    if sidecar_info is not None and sidecar_info.file_size > 0:
+                        sidecar_name = f"{dest_name}.json"
+                        _, sidecar_dest = _resolve_archive_paths(
+                            archive_root, shard, sidecar_name
+                        )
+                        if not os.path.exists(sidecar_dest):
+                            if not dry_run:
+                                with zf.open(sidecar_info, "r") as s_src:
+                                    s_bytes = s_src.read()
+                                _write_archive_entry(
+                                    archive_root,
+                                    shard,
+                                    sidecar_name,
+                                    shard_cache,
+                                    [s_bytes],
+                                    None,
+                                    entry_mtime(sidecar_info),
+                                )
+                            totals["SidecarsCopied"] = (
+                                totals.get("SidecarsCopied", 0) + 1
+                            )
 
             except Exception as exc:  # pylint: disable=broad-exception-caught
                 z_err += 1
@@ -414,6 +493,29 @@ def build_parser() -> argparse.ArgumentParser:
             "0 disables waiting (default: 0)."
         ),
     )
+    parser.add_argument(
+        "--keep-takeout-json",
+        action="store_true",
+        help=(
+            "Preserve matching Google Takeout .json sidecars alongside archived media "
+            "as <SHA256><ext>.json so LibrePhotos can read original timestamps/GPS."
+        ),
+    )
+    parser.add_argument(
+        "--librephotos-url",
+        default=None,
+        help="Optional LibrePhotos base URL (e.g. https://photos.local) to trigger a scan after new files are added.",
+    )
+    parser.add_argument(
+        "--librephotos-token",
+        default=None,
+        help="Optional LibrePhotos Bearer token (falls back to LIBREPHOTOS_TOKEN env var).",
+    )
+    parser.add_argument(
+        "--librephotos-scan-endpoint",
+        default=DEFAULT_LIBREPHOTOS_SCAN_ENDPOINT,
+        help=f"LibrePhotos scan endpoint path (default: {DEFAULT_LIBREPHOTOS_SCAN_ENDPOINT}).",
+    )
     return parser
 
 
@@ -449,6 +551,7 @@ def main(argv: list[str] | None = None) -> int:
         "ZipsDeleted": 0,
         "Scanned": 0,
         "NewAdded": 0,
+        "SidecarsCopied": 0,
         "AlreadyInArchive": 0,
         "SkippedExcluded": 0,
         "SkippedEmpty": 0,
@@ -494,6 +597,7 @@ def main(argv: list[str] | None = None) -> int:
                 totals,
                 errors,
                 mem_limit=mem_limit,
+                keep_takeout_json=args.keep_takeout_json,
             )
             totals["ZipsProcessed"] += 1
             deleted = False
@@ -520,6 +624,20 @@ def main(argv: list[str] | None = None) -> int:
                 save_state_atomic(args.state_file, state)
 
     elapsed_total = time.monotonic() - t_start
+    if args.librephotos_url and not args.dry_run and totals["NewAdded"] > 0:
+        lp_token = args.librephotos_token or os.environ.get("LIBREPHOTOS_TOKEN")
+        try:
+            status_code = trigger_librephotos_scan(
+                args.librephotos_url,
+                token=lp_token,
+                endpoint=args.librephotos_scan_endpoint,
+            )
+            print(f"[LIBREPHOTOS] Triggered scan -> HTTP {status_code}", flush=True)
+        except Exception as exc:  # pylint: disable=broad-exception-caught
+            totals["Errors"] += 1
+            errors.append(f"LIBREPHOTOS SCAN: {exc}")
+            print(f"[LIBREPHOTOS ERROR] {exc}", flush=True)
+
     print("\n=== FINAL SUMMARY ===", flush=True)
     for k, v in totals.items():
         print(f"  {k}: {v}", flush=True)
