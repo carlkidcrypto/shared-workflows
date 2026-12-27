@@ -47,7 +47,7 @@ def find_gh() -> str:
 from _cmd_security import validate_cmd_arg, validate_executable
 
 _ALLOWED_FLAGS = frozenset(
-    {"-R", "--json", "--limit", "--paginate", "--repo", "--state"}
+    {"-R", "-q", "--json", "--limit", "--paginate", "--repo", "--slurp", "--state"}
 )
 
 
