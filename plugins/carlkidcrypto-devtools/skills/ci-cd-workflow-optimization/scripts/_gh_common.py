@@ -70,6 +70,7 @@ _ALLOWED_FLAGS = frozenset(
         "-t",
         "--add-label",
         "--all",
+        "--allow-escape-sequences",
         "--app",
         "--archived",
         "--assignee",
