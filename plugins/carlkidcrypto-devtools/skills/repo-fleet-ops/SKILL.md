@@ -191,6 +191,7 @@ When propagating standardized templates or configs across the fleet (using `ezsn
 - **Dependabot**: `.github/dependabot.yml`.
 - **SonarQube Cloud Exclusions**: Root `.sonarcloud.properties` on `main` with `sonar.exclusions=docs/**` and `sonar.cpd.exclusions=docs/**` (`_build/**,docs/**` for `carlkidcrypto.github.io`).
 - **Release Tools**: `release_tools/release.sh`.
+- **README Star History Chart**: Every repo's `README.rst` includes a `Star History` section (`https://api.star-history.com/chart?repos=carlkidcrypto/<repo>&type=date&legend=bottom-right` with `:target: https://www.star-history.com/?repos=carlkidcrypto%2F<repo>&type=date&legend=bottom-right`) immediately before any `----` AI disclaimer footer.
 
 ### Sync Steps
 1. Fetch latest `origin/main` across target repos and create isolated sibling worktrees (`wt-<repo>-sync-<topic>` on branch `chore/sync-<topic>` or `feature/sync-<topic>`).

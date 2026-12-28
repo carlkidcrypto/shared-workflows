@@ -85,3 +85,10 @@ Agent Plugins (``plugins/``)
 ----------------------------
 
 - ``plugins/carlkidcrypto-devtools``: Agent Plugins 1.0 bundle (Antigravity + VS Code) containing ``ci-cd-workflow-optimization``, ``release-management``, ``sonarqube-quality-remediation``, ``gemini-spark-blog``, and ``local-validation-and-dev``, along with bundled CLI helper scripts under ``skills/*/scripts/``.
+
+Star History
+------------
+
+.. image:: https://api.star-history.com/chart?repos=carlkidcrypto/shared-workflows&type=date&legend=bottom-right
+   :alt: Star History Chart
+   :target: https://www.star-history.com/?repos=carlkidcrypto%2Fshared-workflows&type=date&legend=bottom-right
