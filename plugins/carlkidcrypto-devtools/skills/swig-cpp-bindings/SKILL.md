@@ -74,6 +74,9 @@ Use this skill when authoring, optimizing, or reviewing SWIG `.i` interface file
   %enddef
   ```
 - Always add a Python regression test exercising a throwing property setter and verify `_wrap_Class_Prop_set` in `*_wrap.cpp` contains the `%exception` `try`/`catch` block.
+- **`PyObject*` `%extend` Properties for Container Fields (`std::vector<std::string>`)**:
+  - Do not pass `std::vector<std::string>` directly to `EZSNMP_SESSION_ATTR(...)` (SWIG expects a raw pointer proxy rather than native Python `list[str]`). Instead, write a `%extend` `PyObject*` getter/setter using shared C++ helpers (`PyList_New` / `PySequence_Fast`) and **always add `%nothread Class::Prop;`** alongside `%allowexception Class::Prop;` — omitting `%nothread` releases the GIL before calling CPython C-API functions and crashes with `SIGSEGV`.
+  - When replacing a C++ struct member on `SessionOptions` with a `%extend` `PyObject*` property, put `%ignore Struct::field;` *before* `%include` and restore it with `%rename("%s") Struct::field;` immediately *before* `%extend Struct { PyObject* field; }` *after* `%include`.
 
 ---
 

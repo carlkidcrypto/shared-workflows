@@ -112,3 +112,16 @@ Before running an end-of-year backup, account for these caveats in the legacy sc
 3. **Dry-run first**: Count media files (excluding `*.json` and 0-byte files), compute SHA-256 hashes, and check how many are new vs. already present in `photos_merged\<HASH[0..2]>\`.
 4. **Merge into `photos_merged\000..FFF`**: Copy/move only unique files using `<64-CHAR-UPPERCASE-SHA256><ext>` into the 3-char uppercase hex shard folder.
 5. **Verify before cleanup**: Confirm `copied + already_present == total_media_scanned` with 0 errors before removing extracted Takeout folders or `.zip` archives.
+
+---
+
+## 6. Server-Side Streaming, Performance & Security Standards
+
+When embedding or evolving ZIP64 Google Takeout streaming importers (e.g. LibrePhotos POC `feat/takeout-zip-importer`):
+
+- **Separate Content Index from Logical Path Index**: Multi-part Takeout exports can place media in `-001.zip` and its `.json` sidecar in `-002.zip`, duplicate identical bytes across year + album folders, and reuse basenames (`IMG_001.png`) across different folders. Key stored payloads by **SHA-256** (`payloads`) and track `(export_series, normalized_logical_path)` separately (`source_paths`, `sidecars`, `pending_sidecars`) so cross-archive restarts and replays stay idempotent with zero basename collisions.
+- **High-Throughput Checkpointing**: Use `tempfile.mkstemp(dir=dest.parent, ...)` + `os.replace()` per file without per-file `os.fsync()` (reserve `os.fsync()` for the compact `json.dumps(..., separators=(",", ":"))` checkpoint file per `.zip`), and cache created shard directories (**~11× faster** initial ingest, **< 10 MiB** peak heap even on 64 MiB spilled videos).
+- **Adversarial ZIP Hardening**:
+  - Never trust `info.file_size` as an upper bound: read in fixed `1 MiB` chunks, spill immediately when `info.file_size > 16 MiB` or dynamically if actual bytes exceed `16 MiB`, and enforce `max_entry_bytes`, `max_total_bytes`, `max_compression_ratio`, and `stream.read(512 KiB + 1)` on sidecars.
+  - Reject Unix symlink ZIP entries (`stat.S_ISLNK(info.external_attr >> 16)`), `..`, leading `/`, `\x00`, drive prefixes (`C:`), and overlong paths; verify `parent.resolve().is_relative_to(dest_root.resolve())` and `not is_symlink()` before writes; require `not zip_path.is_symlink()` before `--delete-processed-zips`.
+  - Cap `max_entries_per_zip`, `max_pending_sidecars`, and `max_pending_sidecar_bytes`, and catch `RecursionError` in JSON parsing.
