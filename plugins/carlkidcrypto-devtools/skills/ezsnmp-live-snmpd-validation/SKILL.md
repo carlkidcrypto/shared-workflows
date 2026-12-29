@@ -92,3 +92,8 @@ pytest -q python_tests/
   ```
   This formats C++/Python, regenerates and `clang-format-20`s the 5.10 patch, builds & runs `test_<app>` (+ `test_<app>_shim`) under `-Dwarning_level=3 -Dwerror=true -Db_coverage=true`, prints `gcov` coverage, runs Valgrind, runs live `pytest`, validates `software_requirements.rst`, and cleans temporary artifacts.
 - **Reuse Existing Fleet Scripts**: Use `ci-cd-workflow-optimization/scripts/check_open_prs.py` and `repo-fleet-ops/scripts/sync_pr_stack.py` for PR/CI audits and stacked branch merge-ups rather than writing ad-hoc `gh pr checks` / `git merge` scratch scripts.
+- **macOS Non-Root `snmpd` & Shim Coverage (`95%+` `codecov/patch`)**:
+  - On `macos-latest` CI, non-root Homebrew `snmpd` omits kernel-restricted MIBs (`TCP-MIB::tcp.*`, `tcpConnTable`, `udpTable`). Assert header presence (`>= 1`) rather than populated rows (`>= 2`) in cross-platform live tests, and add a `test_<app>_shim.cpp` target (using Net-SNMP 5.10 `struct session_list *` signatures, a shimmed `snmp_sess_error`, and `link_args: host_machine.system() == 'linux' ? ['-Wl,--allow-multiple-definition'] : []`) to cover all table states and error paths.
+  - Avoid per-call temporary `std::initializer_list` vectors (use `static const` vectors) and redundant `switch (arg)` blocks after `ezsnmp_parse_args()` (which already throws `ParseErrorBase`) to eliminate unreachable `gcov` lines.
+  - When porting directory-layout Net-SNMP apps (`apps/<tool>/main.c`), `make_patches.sh` / `apply_patches.sh` support both `apps/<tool>.c` and `apps/<tool>/main.c`.
+  - Sync `sphinx_docs_build/source/<tool>_interface.rst`, `swig_interface_files.rst`, `netsnmp_python.rst`, and `software_requirements.rst` in the same PR.

@@ -223,3 +223,11 @@ Common per-repo test entry points (run inside a sibling worktree):
 - **Python (`ezsnmp`, `purpleair_api`, `purpleair_data_logger`)**: `pytest` (or `cd tests && python3 -m unittest`)
 - **Node / TypeScript (`purpleair-matterbridge`, `os-specific-runner`)**: `npm test`
 - **Blog / Docs (`carlkidcrypto.github.io`)**: `.venv/bin/sphinx-build -b html source _build/html -W`
+
+---
+
+### External Upstream Contributions & Issue Hygiene
+- **Auto-linked references**: Never wrap `#1234` issue/PR references in backticks in GitHub issues or comments (backticks prevent GitHub auto-linking).
+- **AI disclosure**: Include a brief footer noting AI assistance on behalf of `@carlkidcrypto` when posting issues or comments on external repositories.
+- **Read target repo rules first**: Inspect `AGENTS.md`, `CONTRIBUTING.md`, linter pins, docs rules, and formal-verification hooks (e.g., LibrePhotos's zero-comment check and TLA+ `verification/stateful-paths.json`) before writing POC code in a fork.
+- **Independent verification of third-party suggestions**: Evaluate edge cases raised in comments on their merits and write independent tests rather than copying third-party code.
