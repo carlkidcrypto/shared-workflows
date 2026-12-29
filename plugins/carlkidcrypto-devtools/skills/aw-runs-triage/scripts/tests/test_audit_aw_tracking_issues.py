@@ -237,6 +237,56 @@ class TestRunInspection:
         )
         assert verdict == "DETECTION_FAILURE_NON_429"
 
+    def test_detection_failure_matched_via_request_rejected_issue(
+        self, monkeypatch: Any
+    ) -> None:
+        def fake_run_gh(_gh: str, args: list[str]) -> subprocess.CompletedProcess[str]:
+            if args[:2] == ["run", "view"] and "--json" in args:
+                return subprocess.CompletedProcess(
+                    args,
+                    0,
+                    json.dumps(
+                        {
+                            "conclusion": "failure",
+                            "status": "completed",
+                            "jobs": [{"name": "detection", "conclusion": "failure"}],
+                        }
+                    ),
+                    "",
+                )
+            if args[:2] == ["run", "view"] and "--log-failed" in args:
+                return subprocess.CompletedProcess(args, 1, "", "log unavailable")
+            if args[:2] == ["issue", "list"]:
+                return subprocess.CompletedProcess(
+                    args,
+                    0,
+                    json.dumps(
+                        [
+                            {
+                                "number": 1789,
+                                "title": "[aw] Docs Continuous Improvement: had a request rejected",
+                                "body": (
+                                    "<!-- gh-aw-failure-issue: true -->\n"
+                                    "Run: https://github.com/carlkidcrypto/ezsnmp/actions/runs/52289826051\n"
+                                ),
+                            }
+                        ]
+                    ),
+                    "",
+                )
+            raise AssertionError(f"Unexpected gh args: {args}")
+
+        monkeypatch.setattr(mod, "run_gh", fake_run_gh)
+        verdict, detail = mod.inspect_run_classification(
+            "gh",
+            "carlkidcrypto/ezsnmp",
+            "detection",
+            "detector_execution_failure",
+            "52289826051",
+        )
+        assert verdict == "RATE_LIMITED_429"
+        assert "#1789" in detail
+
     def test_list_tracking_issues_skips_disabled_issues(self, monkeypatch: Any) -> None:
         def fake_run_gh(_gh: str, args: list[str]) -> subprocess.CompletedProcess[str]:
             return subprocess.CompletedProcess(

@@ -222,6 +222,15 @@ def _calsemver_core(ver: str) -> str:
     return match.group(1) if match else ver.strip()
 
 
+def _replace_token_guarded(text: str, old: str, new: str) -> str:
+    """Replace `old` with `new` without mangling suffixed prereleases (e.g. `2026.12.21-beta.0`)."""
+    return re.sub(
+        rf"{re.escape(old)}(?![-][0-9A-Za-z]|(?:a|b|rc)\d)",
+        lambda _m: new,
+        text,
+    )
+
+
 def _replace_version_tokens(
     text: str,
     old_ver: str,
@@ -233,17 +242,16 @@ def _replace_version_tokens(
     """Replace version tokens in text using PEP 440 or SemVer preferences."""
     updated = text
     if use_semver:
-        updated = updated.replace(f"v{old_semver}", f"v{new_semver}").replace(
-            old_semver, new_semver
-        )
+        updated = _replace_token_guarded(updated, f"v{old_semver}", f"v{new_semver}")
+        updated = _replace_token_guarded(updated, old_semver, new_semver)
     else:
-        updated = updated.replace(f"v{old_ver}", f"v{new_ver}").replace(
-            old_ver, new_ver
-        )
+        updated = _replace_token_guarded(updated, f"v{old_ver}", f"v{new_ver}")
+        updated = _replace_token_guarded(updated, old_ver, new_ver)
         if old_semver != old_ver:
-            updated = updated.replace(f"v{old_semver}", f"v{new_semver}").replace(
-                old_semver, new_semver
+            updated = _replace_token_guarded(
+                updated, f"v{old_semver}", f"v{new_semver}"
             )
+            updated = _replace_token_guarded(updated, old_semver, new_semver)
     return updated
 
 
@@ -285,21 +293,45 @@ def _update_generic_file(
 
     old_core = _calsemver_core(old_ver)
     new_core = _calsemver_core(new_ver)
-    if path.name == "CMakeLists.txt" and old_core != new_core:
+    if path.name == "CMakeLists.txt":
+        # CMake `project(... VERSION ...)` only accepts numeric major.minor.patch.
+        # Normalize both untouched `old_core` and already-replaced prerelease strings.
+        cmake_candidates = "|".join(
+            sorted(
+                {re.escape(v) for v in (old_core, new_ver, new_semver) if v},
+                key=len,
+                reverse=True,
+            )
+        )
         updated = re.sub(
-            rf"(project\s*\([^)]*\bVERSION\s+){re.escape(old_core)}(\b)",
+            rf"(project\s*\([^)]*\bVERSION\s+)(?:{cmake_candidates})(\b)",
             rf"\g<1>{new_core}\g<2>",
             updated,
         )
-    elif path.name == "test_desktop_packaging.py" and old_core != new_core:
+    elif path.name == "test_desktop_packaging.py":
+        # MSIX versions are strictly 4 numeric components (`YYYY.M.D.0`), never prerelease-suffixed.
         msix_lines: List[str] = []
         for line in updated.splitlines(keepends=True):
-            if "format_msix_version" in line:
-                line = line.replace(f'"{old_core}.0"', f'"{new_core}.0"').replace(
-                    f"'{old_core}.0'", f"'{new_core}.0'"
-                )
+            for candidate in (old_core, new_ver, new_semver):
+                if candidate and candidate != new_core:
+                    line = line.replace(f'"{candidate}.0"', f'"{new_core}.0"').replace(
+                        f"'{candidate}.0'", f"'{new_core}.0'"
+                    )
             msix_lines.append(line)
         updated = "".join(msix_lines)
+    elif path.name == "purpleair-endpoint.test.ts" and old_core != new_core:
+        # Keep Matter uint32 numeric softwareVersion (YYYYMMDD) aligned with CalSemVer core.
+        old_parts = old_core.split(".")
+        new_parts = new_core.split(".")
+        if len(old_parts) == 3 and len(new_parts) == 3:
+            old_num = (
+                f"{int(old_parts[0]):04d}{int(old_parts[1]):02d}{int(old_parts[2]):02d}"
+            )
+            new_num = (
+                f"{int(new_parts[0]):04d}{int(new_parts[1]):02d}{int(new_parts[2]):02d}"
+            )
+            if old_num != new_num:
+                updated = re.sub(rf"\b{old_num}\b", new_num, updated)
 
     if updated == original:
         return False

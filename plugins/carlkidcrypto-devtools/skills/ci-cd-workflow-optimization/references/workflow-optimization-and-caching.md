@@ -216,6 +216,8 @@ jobs:
         uses: actions/deploy-pages@368f82528645a54fb793d4d04e342629a3f51346 # v5.0.1
 ```
 
+- **Versioned Docs Pruning (`actions/update-versioned-docs` + `peter-evans/create-pull-request`)**: When `actions/update-versioned-docs` deletes superseded prerelease folders (`docs/html_v*a*`, `b*`, `rc*`), `peter-evans/create-pull-request` **must** stage `docs/` (not a narrow list like `docs/html_${VERSION}/` + `docs/index.html`) in `add-paths`, otherwise deleted prerelease directories are silently omitted from the PR.
+
 ---
 
 ## 4. Multi-Ecosystem Dependabot Configuration

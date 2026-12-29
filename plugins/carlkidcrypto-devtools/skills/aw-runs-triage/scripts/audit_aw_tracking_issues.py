@@ -265,13 +265,22 @@ def find_linked_429_failure_issue(
     for issue in issues:
         if not isinstance(issue, dict):
             continue
+        title = (issue.get("title") or "").lower()
         body = issue.get("body") or ""
         lowered = body.lower()
+        is_rate_limit_or_rejected = (
+            (
+                "engine_rate_limit_429" in lowered
+                and "engine http error codes: 429" in lowered
+            )
+            or "had a request rejected" in title
+            or "engine_request_rejected" in lowered
+            or "quota_exceeded" in lowered
+        )
         if (
             run_marker in body
             and "gh-aw-failure-issue: true" in lowered
-            and "engine_rate_limit_429" in lowered
-            and "engine http error codes: 429" in lowered
+            and is_rate_limit_or_rejected
         ):
             number = issue.get("number")
             if isinstance(number, int):
