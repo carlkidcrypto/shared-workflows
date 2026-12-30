@@ -68,7 +68,7 @@ on:
         description: Cache key suffix for C:\ezsnmp-netsnmp-dist on Windows
         required: false
         type: string
-        default: 'netsnmp-5.10.rc2-x64-902d603b'
+        default: 'netsnmp-5.10.rc2-x64-968893eb'
       netsnmp-arch:
         description: Target architecture for prepare-windows-netsnmp
         required: false
