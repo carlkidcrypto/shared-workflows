@@ -58,17 +58,17 @@ on:
         description: Net-SNMP version for prepare-windows-netsnmp
         required: false
         type: string
-        default: '5.10.pre2'
+        default: '5.10.rc2'
       netsnmp-sha256:
         description: Net-SNMP source archive SHA-256 for prepare-windows-netsnmp
         required: false
         type: string
-        default: '7a5fc63515f0477d84fb160b6e8a2aee0196117d7e4ffe7d0fba2bdf3a8d72cc'
+        default: '968893ebdc49b0b7513074b1d4ac1eede4e19a87273b06a928e2b2cc35c00954'
       netsnmp-cache-key:
         description: Cache key suffix for C:\ezsnmp-netsnmp-dist on Windows
         required: false
         type: string
-        default: 'netsnmp-5.10.pre2-x64-902d603b'
+        default: 'netsnmp-5.10.rc2-x64-902d603b'
       netsnmp-arch:
         description: Target architecture for prepare-windows-netsnmp
         required: false

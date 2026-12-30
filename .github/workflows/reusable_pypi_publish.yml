@@ -65,7 +65,7 @@ on:
         description: Net-SNMP version for Windows wheel builds when use-shared-wheel-action is true
         required: false
         type: string
-        default: '5.10.rc1'
+        default: '5.10.rc2'
       wheel-net-snmp-sha256:
         description: Expected SHA256 for Windows Net-SNMP archive when use-shared-wheel-action is true
         required: false

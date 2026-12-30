@@ -6,11 +6,11 @@ inputs:
   net-snmp-version:
     description: Net-SNMP version to build.
     required: false
-    default: "5.10.rc1"
+    default: "5.10.rc2"
   net-snmp-sha256:
     description: Expected SHA256 hash for the Net-SNMP source archive.
     required: false
-    default: "a81b239f877910af4959c16e6c71872bd10507404d00650b7cba28df9ce0bb20"
+    default: "968893ebdc49b0b7513074b1d4ac1eede4e19a87273b06a928e2b2cc35c00954"
   arch:
     description: Target Windows architecture (x64, x86, or arm64).
     required: false

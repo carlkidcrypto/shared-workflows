@@ -6,11 +6,11 @@ inputs:
   net-snmp-version:
     description: Net-SNMP version to build.
     required: false
-    default: '5.10.rc1'
+    default: '5.10.rc2'
   net-snmp-sha256:
     description: Expected SHA256 hash for the Net-SNMP source archive.
     required: false
-    default: '009cbda7879b1c75cee01df9f4eab2797df47c6c5f90b70aed3e51dce89d8e76'
+    default: '9718da8edfd2091eded0da63a113e376aca6eacbd3a5765f05003a996a5f9180'
   prefix:
     description: Installation prefix for Net-SNMP.
     required: false
