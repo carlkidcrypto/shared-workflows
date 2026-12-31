@@ -508,9 +508,12 @@ jobs:
             all-desktop-dist/*.rpm
             all-desktop-dist/*.zip
             all-desktop-dist/*.tar.gz
-            all-desktop-dist/SHA256SUMS.txt
-            all-desktop-dist/SHA256SUMS.txt.asc
           )
+          for extra in all-desktop-dist/SHA256SUMS.txt all-desktop-dist/SHA256SUMS.txt.asc; do
+            if [ -f "${extra}" ]; then
+              ASSETS+=("${extra}")
+            fi
+          done
 
           if [ ${#ASSETS[@]} -eq 0 ]; then
             echo "::error::No desktop artifacts found to upload in all-desktop-dist/"
