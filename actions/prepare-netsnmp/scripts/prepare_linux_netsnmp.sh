@@ -4,8 +4,8 @@ set -euo pipefail
 # Prepare Net-SNMP from source for Linux builds (e.g. cibuildwheel).
 # Builds a minimal, optimized shared library (libnetsnmp.so) without daemons or CLI apps.
 
-NETSNMP_VERSION="${NETSNMP_VERSION:-5.10.rc1}"
-EXPECTED_SHA256="${EXPECTED_SHA256:-009cbda7879b1c75cee01df9f4eab2797df47c6c5f90b70aed3e51dce89d8e76}"
+NETSNMP_VERSION="${NETSNMP_VERSION:-5.10.rc2}"
+EXPECTED_SHA256="${EXPECTED_SHA256:-9718da8edfd2091eded0da63a113e376aca6eacbd3a5765f05003a996a5f9180}"
 PREFIX="${PREFIX:-/usr/local}"
 
 echo "=== Preparing Net-SNMP ${NETSNMP_VERSION} for Linux ==="

@@ -65,12 +65,12 @@ on:
         description: Net-SNMP version for Windows wheel builds when use-shared-wheel-action is true
         required: false
         type: string
-        default: '5.10.rc1'
+        default: '5.10.rc2'
       wheel-net-snmp-sha256:
         description: Expected SHA256 for Windows Net-SNMP archive when use-shared-wheel-action is true
         required: false
         type: string
-        default: 'a81b239f877910af4959c16e6c71872bd10507404d00650b7cba28df9ce0bb20'
+        default: '968893ebdc49b0b7513074b1d4ac1eede4e19a87273b06a928e2b2cc35c00954'
       wheel-install-delvewheel:
         description: Whether to install delvewheel on Windows runners when use-shared-wheel-action is true
         required: false
