@@ -17,6 +17,9 @@ safe-outputs:
     if-no-changes: "ignore"
 engine:
   id: copilot
+checkout:
+  fetch-depth: 0
+  fetch: ["*"]
 ---
 
 ## Sync Open Pull Requests With Main
