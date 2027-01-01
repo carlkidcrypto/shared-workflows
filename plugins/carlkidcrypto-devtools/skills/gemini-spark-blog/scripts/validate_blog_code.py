@@ -728,32 +728,41 @@ class DummyPool:
 
 
 def execute_test_harness(
-    block: CodeBlock, sandbox_globals: Dict[str, Any]
+    block: CodeBlock,
+    sandbox_globals: Dict[str, Any],
+    inject_globals: bool = True,
 ) -> List[ValidationIssue]:
-    """Execute runnable Python code blocks in a sandbox with mock ezsnmp."""
+    """Execute runnable Python code blocks in a sandbox with mock ezsnmp.
+
+    When ``inject_globals`` is False (strict standalone mode), mocked modules
+    are still installed in ``sys.modules`` for explicit imports, but no
+    convenience globals (``Session``, ``Result``, ``asyncio``, etc.) are
+    pre-populated in ``sandbox_globals``.
+    """
     issues: List[ValidationIssue] = []
 
     # Check if snippet contains runnable logic (functions or top-level execution)
     # Skip snippets that are purely shell/interactive output or isolated 1-2 line snippets
-    if len(block.code.splitlines()) < 4:
+    if inject_globals and len(block.code.splitlines()) < 4:
         return issues
 
-    # Pre-populate Session and Result
     import asyncio
 
-    sandbox_globals.setdefault("asyncio", asyncio)
-    sandbox_globals.setdefault("Session", MockSession)
-    sandbox_globals.setdefault("Result", MockResult)
-    sandbox_globals.setdefault(
-        "DEVICE_INVENTORY",
-        [".".join(("192", "168", "1", "1")), ".".join(("192", "168", "1", "2"))],
-    )
+    if inject_globals:
+        # Pre-populate convenience globals for multi-block article snippets
+        sandbox_globals.setdefault("asyncio", asyncio)
+        sandbox_globals.setdefault("Session", MockSession)
+        sandbox_globals.setdefault("Result", MockResult)
+        sandbox_globals.setdefault(
+            "DEVICE_INVENTORY",
+            [".".join(("192", "168", "1", "1")), ".".join(("192", "168", "1", "2"))],
+        )
 
-    class DummyDataFrame:
-        def write_parquet(self, *a: Any, **k: Any) -> None:
-            pass
+        class DummyDataFrame:
+            def write_parquet(self, *a: Any, **k: Any) -> None:
+                pass
 
-    sandbox_globals.setdefault("telemetry_df", DummyDataFrame())
+        sandbox_globals.setdefault("telemetry_df", DummyDataFrame())
 
     # Install ezsnmp mock into sys.modules during execution
     import types
@@ -1947,7 +1956,9 @@ def validate_post(
                 "__name__": "__main__",
                 "__file__": str(script_path),
             }
-            for iss in execute_test_harness(script_block, isolated_scope):
+            for iss in execute_test_harness(
+                script_block, isolated_scope, inject_globals=False
+            ):
                 issues.append(
                     ValidationIssue(
                         post_path=post_path,
