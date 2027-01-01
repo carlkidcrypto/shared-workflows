@@ -18,9 +18,6 @@ safe-outputs:
   remove-labels:
     target: triggering
     allowed: [needs-info]
-timeout-minutes: 10
-max-ai-credits: 15
-model: sonnet
 engine:
   id: copilot
 network:

@@ -14,9 +14,6 @@ safe-outputs:
     preserve-branch-name: true
     if-no-changes: "ignore"
     protected-files: allowed
-timeout-minutes: 15
-max-ai-credits: 25
-model: sonnet
 engine:
   id: copilot
 network:

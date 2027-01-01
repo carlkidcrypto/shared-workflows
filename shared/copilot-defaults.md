@@ -1,6 +1,5 @@
 ---
 # Shared import: default Copilot engine, model, and bounded-read token optimization rules.
-model: sonnet
 engine:
   id: copilot
 ---
