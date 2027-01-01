@@ -10,6 +10,6 @@ Before committing, pushing, or opening/updating a Pull Request:
   - Run `black --check` on all modified or added `.py` files.
   - Run `clang-format --dry-run --Werror` and compile C++ test targets with `meson setup <build_dir> [cpp_tests] --werror && meson compile -C <build_dir>` when C++ headers, sources, or `cpp_tests/` are modified (including after merging `main` into a feature branch).
 - **Unpushed-commit check**: Confirm `git log origin/<branch>..HEAD` is empty before handing off or concluding a PR update.
-- **2-pass PR MAIL / review comment replies**:
+- **2-pass PR MAIL / review comment replies** *(only for PR-update workflows with GitHub API access; skip when creating a fresh draft PR with `tools.github: false`)*:
   1. Query **both** GraphQL `reviewThreads` (for unresolved inline review comments) **and** REST `pulls/<N>/comments` + `issues/<N>/comments` so no comment is missed.
   2. Reply to every addressed thread via `gh api repos/<owner>/<repo>/pulls/<N>/comments -F in_reply_to=<comment_id> -f body="Addressed in commit \`<sha>\`: <summary>"`.

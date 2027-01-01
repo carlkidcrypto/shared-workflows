@@ -15,9 +15,6 @@ safe-outputs:
     required-labels: [auto-sync]
     protected-files: fallback-to-issue
     if-no-changes: "ignore"
-timeout-minutes: 15
-max-ai-credits: 20
-model: sonnet
 engine:
   id: copilot
 checkout:

@@ -40,7 +40,7 @@ EXCLUDED_DIR_NAMES = frozenset(
         "build",
         "dist",
         ".venv",
-        "sphinx_docs_build",
+        "_build",
         "node_modules",
     }
 )
@@ -67,7 +67,7 @@ def collect_files(
         for path in root.glob(pattern):
             if path.resolve() == this_script or not path.is_file():
                 continue
-            parts = path.parts
+            parts = path.relative_to(root).parts
             if any(
                 p in EXCLUDED_DIR_NAMES
                 or p.endswith(".egg-info")

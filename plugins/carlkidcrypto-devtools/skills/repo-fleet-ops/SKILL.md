@@ -14,6 +14,7 @@ Standardized, non-destructive scripts for multi-repository maintenance across th
 
 - **Never merge PRs** (`gh pr merge` is strictly reserved for `@carlkidcrypto`).
 - **Keep PR descriptions in sync**: Whenever follow-up commits alter a PR's design, scope, or verification — especially after addressing review comments / Mail items — always update the PR title and body via `gh pr edit` in addition to posting threaded replies with commit SHAs.
+- **Verify PR Titles Match Actual Diffs & Standalone Validators Isolate Globals**: Never claim a tool/version upgrade in a PR title or body if the base branch already pins that version (verify against `git diff`). When adding strict standalone validator modes (e.g., `validate_blog_code.py --check-standalone`), disable injected convenience globals (`inject_globals=False`) so missing imports are never masked.
 - **Never mutate primary clones** (`<workspace_root>/<repo>` stays clean on `main`).
 - **Isolate all edits in worktrees** (`<workspace_root>/wt-<repo>-<task>`), and prune worktrees when finished.
 - **No personal paths** in committed files or scripts (use `$HOME`, `<workspace_root>`, or CLI flags).

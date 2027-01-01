@@ -8,9 +8,6 @@ safe-outputs:
   noop:
     report-as-issue: true
   update-release:
-timeout-minutes: 20
-max-ai-credits: 40
-model: sonnet
 engine:
   id: copilot
 network:

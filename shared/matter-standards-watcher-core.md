@@ -13,8 +13,6 @@ safe-outputs:
     draft: true
     preserve-branch-name: true
     if-no-changes: "ignore"
-timeout-minutes: 30
-max-ai-credits: 40
 network:
   allowed:
     - csa-iot.org
@@ -24,7 +22,6 @@ network:
 tools:
   edit:
   bash: true
-model: sonnet
 engine:
   id: copilot
 ---
