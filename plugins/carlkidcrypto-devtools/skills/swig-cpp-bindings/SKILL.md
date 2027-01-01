@@ -116,3 +116,11 @@ python3 plugins/carlkidcrypto-devtools/skills/swig-cpp-bindings/scripts/bench_sw
 - **Single `close_fd(int &fd) noexcept` Helper**: Unify per-fd cleanup into one helper called by the constructor, `restore_stderr_fd()`, `restore_and_read()`, and destructor to avoid redundant uncovered cleanup branches.
 - **Verify Uncovered Lines Locally Before Pushing**: Run `xcrun llvm-cov gcov -b` on Meson `--coverage` `.gcno` files and grep `#####` in the modified line range to confirm 100% patch coverage before pushing.
 - **Verify C++17 + 4-Language SWIG Wrapper Generation Cleanly**: Run `scripts/verify_swig_multilang.py` (`--repo`, `--cpp-source`, `--base-interface`, `--go-interface`, `--languages python,javascript,csharp,go`) to compile-check C++17 sources and generate wrappers in a clean temporary directory without polluting the worktree.
+
+---
+
+## 9. Cross-Language SWIG & Binary ABI Guardrails
+
+- **Declaration Order in `.i` Files**: SWIG processes declarations sequentially while `%{...%}` is copied verbatim into C++ only. Declare `%include <exception.i>`, global `%exception` (for *all* targets—Python, Node.js N-API, C#, Go—never Go-only), and language typemaps **above** `%include "<header>.hpp"`, and instantiate `%template(...)` for header types **after** `%include "<header>.hpp"` without duplicating `%include`.
+- **Source-Level vs. Binary ABI Contracts**: `std::string`, `std::vector`, and C++ classes are SWIG-friendly source-level contracts for a matched compiler/stdlib toolchain—never describe them as binary ABI-stable across `libstdc++`/MSVC versions or compiler flags (require a pure C ABI with opaque handles for binary ABI stability).
+- **Net-SNMP Process-Global State Across Bindings**: Statically linking Net-SNMP into multiple native bindings loaded in the same process does *not* prevent collisions—it embeds duplicate copies of process-global state. Recommend one shared Net-SNMP runtime per process or process isolation.

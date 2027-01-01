@@ -296,8 +296,28 @@ def validate_python_syntax_and_api(block: CodeBlock) -> List[ValidationIssue]:
                     )
                 )
 
-        # Check method calls on Session: bulkwalk -> bulk_walk, get_bulk -> bulk_get
+        # Check method calls on Session: bulkwalk -> bulk_walk, get_bulk -> bulk_get,
+        # and Session(..., remote_port=...) -> port_number=...
         elif isinstance(node, ast.Call):
+            callee_name = (
+                node.func.id
+                if isinstance(node.func, ast.Name)
+                else (node.func.attr if isinstance(node.func, ast.Attribute) else None)
+            )
+            if callee_name == "Session":
+                for kw in node.keywords:
+                    if kw.arg == "remote_port":
+                        issues.append(
+                            ValidationIssue(
+                                post_path=block.post_path,
+                                line_number=block.line_number + node.lineno - 1,
+                                severity="ERROR",
+                                message=(
+                                    "Removed Session keyword 'remote_port=' detected. "
+                                    "Use 'port_number=' instead."
+                                ),
+                            )
+                        )
             if isinstance(node.func, ast.Attribute):
                 if node.func.attr == "bulkwalk":
                     issues.append(
@@ -441,6 +461,11 @@ class MockSession:
         version: int = 2,
         **kwargs: Any,
     ):
+        if "remote_port" in kwargs:
+            raise TypeError(
+                "Session() got an unexpected keyword argument 'remote_port'; "
+                "use 'port_number'"
+            )
         self.hostname = hostname
         self.community = community
         self.version = version
@@ -1880,6 +1905,7 @@ def validate_post(
     post_path: Path,
     run_tests: bool = True,
     save_scripts: bool = True,
+    check_standalone: bool = False,
 ) -> List[ValidationIssue]:
     blocks = extract_code_blocks(post_path)
     issues: List[ValidationIssue] = []
@@ -1900,8 +1926,37 @@ def validate_post(
         elif block.language == "yaml":
             issues.extend(validate_yaml_syntax(block))
 
+    saved_scripts: List[Path] = []
     if save_scripts:
-        save_example_scripts(post_path, update_links=True)
+        saved_scripts = save_example_scripts(post_path, update_links=True)
+
+    if check_standalone and run_tests:
+        scripts_to_check = saved_scripts or sorted(
+            (EXAMPLE_SCRIPTS_DIR / post_path.stem).glob("*.py")
+        )
+        for script_path in scripts_to_check:
+            script_text = script_path.read_text(encoding="utf-8")
+            script_block = CodeBlock(
+                post_path=script_path,
+                language="python",
+                line_number=1,
+                code=script_text,
+                raw_code=script_text,
+            )
+            isolated_scope: Dict[str, Any] = {
+                "__name__": "__main__",
+                "__file__": str(script_path),
+            }
+            for iss in execute_test_harness(script_block, isolated_scope):
+                issues.append(
+                    ValidationIssue(
+                        post_path=post_path,
+                        line_number=iss.line_number,
+                        severity=iss.severity,
+                        message=f"[standalone {script_path.name}] {iss.message}",
+                        code_snippet=iss.code_snippet,
+                    )
+                )
 
     return issues
 
@@ -1933,6 +1988,11 @@ def main(argv: Optional[List[str]] = None) -> int:
         action="store_false",
         dest="save_examples",
         help="Skip saving example scripts",
+    )
+    parser.add_argument(
+        "--check-standalone",
+        action="store_true",
+        help="Verify each extracted example_scripts/<slug>/*.py runs in an isolated namespace",
     )
     args = parser.parse_args(argv)
 
@@ -1984,6 +2044,7 @@ def main(argv: Optional[List[str]] = None) -> int:
             post,
             run_tests=not args.skip_runtime,
             save_scripts=args.save_examples,
+            check_standalone=args.check_standalone,
         )
         if issues:
             total_issues.extend(issues)

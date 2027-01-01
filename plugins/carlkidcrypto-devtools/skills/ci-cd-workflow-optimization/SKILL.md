@@ -171,3 +171,10 @@ When updating shared workflows, composite actions, `gh-aw` fragments, or `carlki
 - **`--only-binary :all:` + Python 3.14 Sphinx Pins**: Under `reusable_sphinx_build.yml`'s `--only-binary :all:` (SonarCloud `S8541`), legacy `sphinx-js==3.2.2` pins `markupsafe==2.0.1` which has no `cp314` wheel; bump to `sphinx-js>=5.0.3` in consumer `docs/requirements.txt`.
 - **Update Workflow-Assertion Unit Tests on DRY Migrations**: Always grep for and update workflow-content unit tests (e.g., `test_desktop_packaging.py`, `test_swig_multilang.py`, `test_bump_netsnmp_version.py`) whenever collapsing inline workflows or `.github/actions/*` into `reusable_*.yml`.
 - **`hashFiles()` Is Invalid in Job-Level `with:` Inputs**: Do not pass `hashFiles(...)` expressions to `workflow_call` `with:` inputs; omit the input so the inner composite action (e.g., `actions/build-wheels`) evaluates `hashFiles(...)` at step level.
+
+## Native Build & Self-Hosted Matrix Caching Invariants
+
+- **Align `CCACHE_DIR` with `actions/cache`**: Always export `CCACHE_DIR` (e.g., `${CACHE_ROOT}/ccache` via `$GITHUB_ENV`) and pass `${{ env.CCACHE_DIR }}` to `actions/cache` so ccache does not silently write to its platform default while `actions/cache` archives a different path.
+- **Persistent Host Cache on Self-Hosted Runners**: Never point self-hosted caches at ephemeral `runner.temp`; use a persistent host-provisioned directory scoped by OS/arch/job (e.g., `/var/cache/actions-runner/${RUNNER_OS}-${RUNNER_ARCH}/${GITHUB_JOB}`).
+- **Gate All `actions/cache` Steps on Self-Hosted Runners**: Apply `if: ${{ !inputs.is_self_hosted }}` to *every* `actions/cache` step (both `ccache` and native dependency prefixes like Net-SNMP) unless explicitly documenting a remote-cache exception.
+- **Encode `libc` and `openssl` ABI in Cache Keys**: Include a resolved `libc_tag` (`glibc`/`musl`/`darwin`/`msvc`) in both exact keys and `restore-keys`, and include the resolved `openssl_abi` in exact Net-SNMP prefix keys so OpenSSL upgrades invalidate stale prefixes.
