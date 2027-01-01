@@ -1,5 +1,6 @@
 ---
 # Shared import: core configuration and prompt instructions for docs_continuous_improvement.md workflows.
+# Note: Sets tools.github: false (creates fresh draft PRs via safe-outputs); do not import shared/pr-preflight-checklist.md alongside this fragment.
 permissions:
   copilot-requests: write
   actions: read
