@@ -80,7 +80,7 @@ For each target repository `<repo>` and iteration count `N` (typically `N = 5`):
      - On `iter == 1`: Run `audit_docs.py` and survey READMEs, Sphinx docs, and docstrings; pick the #1 highest-impact target for Iteration 1 and draft a prioritized backlog of `N - 1` concrete recommendations for Iterations `2..N`.
      - On `iter >= 2`: Consume the top prioritized recommendation emitted by Iteration `iter - 1`, verify it is still valid against the current branch state, apply 1–3 focused improvements to 1–2 files, and emit updated feed-forward recommendations for `iter + 1`.
    - **Mandatory Per-Iteration Validation**:
-     - Run `audit_docs.py`: `python3 <workspace_root>/shared-workflows/scripts/audit_docs.py`
+     - Run `audit_docs.py` with `--source-dir <pkg>` for Python packages (`ezsnmp`, `ezsnmp_data_logger`, `python/purpleair_api`, `purpleair_data_logger`) so package docstrings are audited alongside docs and `sphinx_docs_build/source/**`: `python3 <workspace_root>/shared-workflows/scripts/audit_docs.py --source-dir <pkg>`
      - If `README.rst` changed: `python3 <workspace_root>/shared-workflows/plugins/carlkidcrypto-devtools/skills/repo-fleet-ops/scripts/validate_readme_rst.py --skip-urls README.rst`
      - If `.py` files changed: `black --check <modified_py_files>` (default line length `88`) and fast unit tests where applicable.
      - If `.ts`/`.js`/`.md` files changed in a Prettier repo: `npx prettier --check <modified_files>`.

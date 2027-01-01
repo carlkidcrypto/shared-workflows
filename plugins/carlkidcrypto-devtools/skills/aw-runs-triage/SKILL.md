@@ -72,7 +72,9 @@ A `noop` safe output should only happen when a workflow **genuinely verified** t
    - Public issue/PR DIFC block → set `tools.bash: false`, `tools.cli-proxy: false`, `tools.github.min-integrity: none`.
    - Unattended URL/tool denial → add `engine.args: ["--allow-all-tools"]`.
    - Recompile with `gh aw compile` in a dedicated worktree (`wt-<repo>-<task>`), commit both `.md` and `.lock.yml`, and open a PR (never merge).
-4. **Noise Control (Optional)**:
+4. **Diagnosing `report_incomplete` / AI-Credit Exhaustion**:
+   - Never raise `max-ai-credits` blindly. Run `gh aw audit <run-id>` and `gh aw forecast` first to check `num_turns`, prompt size, unused GitHub MCP tool bloat (add `tools.github: false` on local-edit + `safe-outputs` workflows), and failing CDN/tool fetches.
+5. **Noise Control (Optional)**:
    - Only after confirming a workflow's no-ops are **100% genuine**, if its routine no-op comments create unwanted issue noise (e.g., high-frequency scheduled or event-gated checks), consider setting `safe-outputs.noop.report-as-issue: false` in the workflow frontmatter or shared import.
 
 ---
