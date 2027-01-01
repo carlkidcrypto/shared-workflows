@@ -23,9 +23,7 @@ steps:
   - name: Pre-fetch and run docs audit
     run: |
       mkdir -p /tmp/gh-aw/agent
-      if [ -f ".github/scripts/audit_docs.py" ]; then
-        cp .github/scripts/audit_docs.py /tmp/gh-aw/agent/audit_docs.py
-      elif ! curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
+      if ! curl -fsSL --retry 5 --retry-delay 2 --retry-all-errors \
         "https://raw.githubusercontent.com/carlkidcrypto/shared-workflows/75599aad2a535029909b7e47909b9a53e7e028c3/scripts/audit_docs.py" \
         -o /tmp/gh-aw/agent/audit_docs.py; then
         rm -f /tmp/gh-aw/agent/audit_docs.py
@@ -33,6 +31,9 @@ steps:
       fi
       if [ -f /tmp/gh-aw/agent/audit_docs.py ]; then
         python3 /tmp/gh-aw/agent/audit_docs.py > /tmp/gh-aw/agent/docs_audit.txt 2>&1 || true
+        if [ -d "sphinx_docs_build/source" ]; then
+          python3 -c "import importlib.util, pathlib; spec=importlib.util.spec_from_file_location('audit_docs','/tmp/gh-aw/agent/audit_docs.py'); m=importlib.util.module_from_spec(spec); spec.loader.exec_module(m); root=pathlib.Path('sphinx_docs_build/source'); [print(f'{f}:{ln}: {desc}') for f in sorted(root.rglob('*.rst')) if f.is_file() for ln,desc,_,_ in m.audit_file(f)]" >> /tmp/gh-aw/agent/docs_audit.txt 2>&1 || true
+        fi
       fi
 ---
 
@@ -46,4 +47,4 @@ steps:
 - **Constraints**:
   - Do not change runtime logic or public API signatures; documentation and docstring edits only.
   - Do not modify generated build artifacts.
-  - Re-run `python3 /tmp/gh-aw/agent/audit_docs.py` locally after edits to verify zero regressions before creating the PR.
+  - If `/tmp/gh-aw/agent/audit_docs.py` is present, re-run it locally after edits to verify zero regressions; if the audit helper was unavailable, run targeted local validation on the modified files (e.g., RST/Sphinx syntax check, linter/formatter, or link/line-length check) before creating the PR.
