@@ -29,6 +29,10 @@ When distributing precompiled binary wheels for C/C++ extensions across Linux, m
    - Always use `build-mode: cibuildwheel` for C/C++ SWIG repositories so `auditwheel`, `delocate`, and `delvewheel` produce compliant `manylinux_*`, `macosx_*`, and `win_*` wheels. Reserve `pure-python` strictly for pure-Python packages with no compiled extensions.
 7. **Homebrew-Only on `macos-latest` (No MacPorts)**:
    - Use **Homebrew-only** on `macos-latest` for CI builds, `cibuildwheel`, and `prepare_macos_netsnmp.sh`. Do not install or reference MacPorts (`port install`, `/opt/local`).
+8. **HAOS & ARM64 Linux Wheels (`musllinux_1_2` + `ubuntu-24.04-arm`)**:
+   - For native C++/SWIG packages consumed by Home Assistant OS (Alpine/musl) or Raspberry Pi (ARM64), do **not** skip `*-musllinux_*`.
+   - In `pyproject.toml`, configure `manylinux-x86_64-image = "manylinux_2_28"`, `manylinux-aarch64-image = "manylinux_2_28"`, `musllinux-x86_64-image = "musllinux_1_2"`, and `musllinux-aarch64-image = "musllinux_1_2"`, set `[tool.cibuildwheel.linux] archs = ["auto64"]`, and include an Alpine `apk add --no-cache` branch first in `before-all` (e.g., `if command -v apk >/dev/null 2>&1; then apk add --no-cache curl-dev swig; ...`).
+   - In `build_and_publish_to_pypi.yml` and `build_and_publish_to_test_pypi.yml`, split `matrix-json` into four native Linux legs: `x86_64-manylinux` and `x86_64-musllinux` on `ubuntu-latest`, plus `aarch64-manylinux` and `aarch64-musllinux` on `ubuntu-24.04-arm`.
 
 ---
 

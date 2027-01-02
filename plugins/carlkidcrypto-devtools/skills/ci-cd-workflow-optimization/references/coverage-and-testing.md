@@ -125,6 +125,10 @@ When restructuring, renaming, or deleting C++ test files in Meson:
 - For Valgrind memory leak workflows, parse the last 5 lines into stripped logs and render them into collapsible markdown tables (`comment-valgrind-template.md`).
 - When exporting stripped logs to `$GITHUB_OUTPUT`, sanitize newlines into spaces (`tr '\r\n' ' '` or unquoted `echo KEY=$temp >> $GITHUB_OUTPUT`) to avoid multiline delimiter parsing failures (`Value cannot be null. (Parameter 'name')`).
 
+### 7. Optional Async Client Patch Coverage & Python 3.11+ `TimeoutError` Ordering
+- **Catch `TimeoutError` before `OSError`**: In Python 3.11+, `asyncio.TimeoutError` is an alias for `TimeoutError`, which subclasses `OSError`. Always catch `TimeoutError` before `(aiohttp.ClientError, OSError)` so timeouts are never silently misclassified as connection/offline errors.
+- **100% `codecov/patch` without heavy async test deps**: When adding an optional `aiohttp` client to a library whose CI matrix spans Python 3.11–3.15 without `aiohttp` installed in `requirements.txt`, use stdlib `unittest.IsolatedAsyncioTestCase` and `unittest.mock.patch` to exercise both `_aiohttp` present and `None` branches so `codecov/patch` stays at 100%.
+
 ---
 
 ---
